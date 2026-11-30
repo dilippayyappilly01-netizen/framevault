@@ -828,7 +828,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
           const cachedAsset = catalog.getDefaultPreviewAsset(compId);
           return sendCompressedAsset(req, res, config, cachedAsset, 'text/html; charset=utf-8', {
             'Content-Security-Policy': "frame-ancestors 'self'",
-            'Cache-Control': 'private, max-age=300'
+            'Cache-Control': 'private, max-age=600, stale-while-revalidate=3600'
           });
         }
         const previewHtml = compileComponentHtml(comp, userCps, { forIframe: true });
@@ -980,14 +980,69 @@ function createAppServer(configOverrides = {}, deps = {}) {
         .replace(/"/g, '&quot;');
     }
 
+    function safeCanvasLayerId(id) {
+      return 'fv-layer-' + String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    }
+
+    function sanitizeCanvasUrl(raw) {
+      const s = String(raw || '').trim().slice(0, 500);
+      if (!s) return '';
+      if (/^(https?:\/\/|mailto:|tel:|#|\/)/i.test(s)) return s;
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(s)) return 'https://' + s;
+      return '';
+    }
+
+    function parseCanvasNavLinks(raw) {
+      return String(raw || '')
+        .split(/[,\n]/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map(item => {
+          const idx = item.indexOf('|');
+          if (idx === -1) return { label: item, href: '' };
+          return {
+            label: item.slice(0, idx).trim(),
+            href: sanitizeCanvasUrl(item.slice(idx + 1).trim())
+          };
+        })
+        .filter(item => item.label);
+    }
+
+    function resolveCanvasAction(actionType, actionUrl, actionTargetId, openInNewTab) {
+      const type = actionType || 'none';
+      if (type === 'scroll' && actionTargetId) {
+        return { href: `#${safeCanvasLayerId(actionTargetId)}`, targetAttr: '' };
+      }
+      if (type === 'url') {
+        const url = sanitizeCanvasUrl(actionUrl);
+        if (url) {
+          const isExt = /^https?:\/\//i.test(url);
+          const newTab = openInNewTab !== undefined ? Boolean(openInNewTab) : isExt;
+          return {
+            href: url,
+            targetAttr: newTab && !url.startsWith('#') ? ' target="_blank" rel="noopener noreferrer"' : ''
+          };
+        }
+      }
+      return { href: '', targetAttr: '' };
+    }
+
     function buildCanvasBlockHtml(l) {
       const e = escapeCanvasHtml;
       if (l.blockType === 'navbar') {
-        const links = String(l.navLinks || '')
-          .split(',')
-          .map(s => s.trim())
-          .filter(Boolean);
-        return `<div class="ok-cb-navbar" style="background:${e(l.bgColor)};border:1px solid ${e(l.borderColor)};color:${e(l.textColor)};border-radius:${Number(l.borderRadius) || 0}px;backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);-webkit-backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);padding:0 ${Number(l.padding) || 20}px;"><div class="ok-cb-nav-brand">${e(l.brandText || 'Brand')}</div><div class="ok-cb-nav-links">${links.map(lk => `<span>${e(lk)}</span>`).join('')}</div>${l.ctaText ? `<span class="ok-cb-nav-cta" style="background:${e(l.ctaBg || '#0b4dff')};">${e(l.ctaText)}</span>` : ''}</div>`;
+        const links = parseCanvasNavLinks(l.navLinks);
+        const ctaAct = resolveCanvasAction(l.ctaActionType || 'url', l.ctaUrl, l.ctaTargetId, l.ctaNewTab);
+        const linksHtml = links.map(lk => {
+          if (!lk.href) return `<span>${e(lk.label)}</span>`;
+          const isExt = /^https?:\/\//i.test(lk.href);
+          return `<a class="ok-cb-nav-link" href="${e(lk.href)}"${isExt ? ' target="_blank" rel="noopener noreferrer"' : ''}>${e(lk.label)}</a>`;
+        }).join('');
+        const ctaHtml = l.ctaText
+          ? (ctaAct.href
+            ? `<a class="ok-cb-nav-cta" href="${e(ctaAct.href)}"${ctaAct.targetAttr} style="background:${e(l.ctaBg || '#0b4dff')};">${e(l.ctaText)}</a>`
+            : `<span class="ok-cb-nav-cta" style="background:${e(l.ctaBg || '#0b4dff')};">${e(l.ctaText)}</span>`)
+          : '';
+        return `<div class="ok-cb-navbar" style="background:${e(l.bgColor)};border:1px solid ${e(l.borderColor)};color:${e(l.textColor)};border-radius:${Number(l.borderRadius) || 0}px;backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);-webkit-backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);padding:0 ${Number(l.padding) || 20}px;"><div class="ok-cb-nav-brand">${e(l.brandText || 'Brand')}</div><div class="ok-cb-nav-links">${linksHtml}</div>${ctaHtml}</div>`;
       }
       if (l.blockType === 'heading') {
         return `<div class="ok-cb-heading" style="color:${e(l.textColor)};font-size:${Number(l.fontSize) || 48}px;font-weight:${e(l.fontWeight || '700')};text-align:${e(l.textAlign || 'center')};background:${e(l.bgColor || 'transparent')};border-radius:${Number(l.borderRadius) || 0}px;padding:${Number(l.padding) || 8}px;">${e(l.text || 'Heading')}</div>`;
@@ -996,9 +1051,20 @@ function createAppServer(configOverrides = {}, deps = {}) {
         return `<div class="ok-cb-text" style="color:${e(l.textColor)};font-size:${Number(l.fontSize) || 16}px;font-weight:${e(l.fontWeight || '400')};text-align:${e(l.textAlign || 'center')};background:${e(l.bgColor || 'transparent')};border-radius:${Number(l.borderRadius) || 0}px;padding:${Number(l.padding) || 8}px;">${e(l.text || '')}</div>`;
       }
       if (l.blockType === 'button') {
-        return `<div class="ok-cb-button" style="background:${e(l.bgColor || '#0b4dff')};color:${e(l.textColor || '#ffffff')};border:1px solid ${e(l.borderColor || 'transparent')};border-radius:${l.borderRadius !== undefined ? Number(l.borderRadius) : 999}px;font-size:${Number(l.fontSize) || 15}px;font-weight:${e(l.fontWeight || '600')};">${e(l.text || 'Button')}</div>`;
+        const act = resolveCanvasAction(l.actionType || 'url', l.actionUrl, l.actionTargetId, l.openInNewTab);
+        const btnStyle = `background:${e(l.bgColor || '#0b4dff')};color:${e(l.textColor || '#ffffff')};border:1px solid ${e(l.borderColor || 'transparent')};border-radius:${l.borderRadius !== undefined ? Number(l.borderRadius) : 999}px;font-size:${Number(l.fontSize) || 15}px;font-weight:${e(l.fontWeight || '600')};`;
+        if (act.href) {
+          return `<a class="ok-cb-button" href="${e(act.href)}"${act.targetAttr} style="${btnStyle}">${e(l.text || 'Button')}</a>`;
+        }
+        return `<div class="ok-cb-button" style="${btnStyle}">${e(l.text || 'Button')}</div>`;
       }
-      return `<div class="ok-cb-card" style="background:${e(l.bgColor)};border:1px solid ${e(l.borderColor)};color:${e(l.textColor)};border-radius:${l.borderRadius !== undefined ? Number(l.borderRadius) : 20}px;backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);-webkit-backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);padding:${Number(l.padding) || 24}px;text-align:${e(l.textAlign || 'left')};"><div class="ok-cb-card-title">${e(l.title || 'Card Title')}</div><div class="ok-cb-card-body" style="font-size:${Number(l.fontSize) || 14}px;">${e(l.text || '')}</div></div>`;
+      const cardAct = resolveCanvasAction(l.actionType || 'none', l.actionUrl, l.actionTargetId, l.openInNewTab);
+      const cardStyle = `background:${e(l.bgColor)};border:1px solid ${e(l.borderColor)};color:${e(l.textColor)};border-radius:${l.borderRadius !== undefined ? Number(l.borderRadius) : 20}px;backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);-webkit-backdrop-filter:blur(${Number(l.backdropBlur) || 0}px);padding:${Number(l.padding) || 24}px;text-align:${e(l.textAlign || 'left')};`;
+      const cardInner = `<div class="ok-cb-card-title">${e(l.title || 'Card Title')}</div><div class="ok-cb-card-body" style="font-size:${Number(l.fontSize) || 14}px;">${e(l.text || '')}</div>`;
+      if (cardAct.href) {
+        return `<a class="ok-cb-card ok-cb-card-link" href="${e(cardAct.href)}"${cardAct.targetAttr} style="${cardStyle}">${cardInner}</a>`;
+      }
+      return `<div class="ok-cb-card" style="${cardStyle}">${cardInner}</div>`;
     }
 
     function buildComposedCanvasHtml(payload, mode, originBase) {
@@ -1036,9 +1102,31 @@ function createAppServer(configOverrides = {}, deps = {}) {
         }
         const feather = Math.max(0, Math.min(100, Math.round(Number(l.edgeFeather) || 0)));
         if (feather > 0) {
-          const innerStop = Math.max(25, Math.round(100 - feather * 0.65));
-          const maskVal = `radial-gradient(ellipse at center, #000 ${innerStop}%, transparent 100%)`;
-          style.push(`mask-image:${maskVal}`, `-webkit-mask-image:${maskVal}`);
+          const aspect = w / Math.max(1, h);
+          const shape = (l.featherShape === 'radial' || l.featherShape === 'edges')
+            ? l.featherShape
+            : ((l.section === 'backgrounds' || l.section === 'carasols' || aspect > 1.75) ? 'edges' : 'radial');
+          if (shape === 'edges') {
+            const edgePct = Math.max(4, Math.min(44, Math.round(feather * 0.42)));
+            const mid1 = Math.round(edgePct * 0.35);
+            const mid2 = Math.round(edgePct * 0.7);
+            const rightStart = 100 - edgePct;
+            const rightMid1 = 100 - mid2;
+            const rightMid2 = 100 - mid1;
+            const hGrad = `linear-gradient(to right, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
+            const vGrad = `linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
+            const maskVal = `${hGrad}, ${vGrad}`;
+            style.push(`mask-image:${maskVal}`, `-webkit-mask-image:${maskVal}`, 'mask-composite:intersect', '-webkit-mask-composite:source-in');
+          } else {
+            const core = Math.max(18, Math.min(88, Math.round(92 - feather * 0.68)));
+            const span = 100 - core;
+            const s1 = Math.round(core + span * 0.25);
+            const s2 = Math.round(core + span * 0.52);
+            const s3 = Math.round(core + span * 0.76);
+            const s4 = Math.round(core + span * 0.92);
+            const maskVal = `radial-gradient(ellipse closest-side at center, #000 ${core}%, rgba(0,0,0,0.88) ${s1}%, rgba(0,0,0,0.52) ${s2}%, rgba(0,0,0,0.18) ${s3}%, rgba(0,0,0,0.03) ${s4}%, transparent 100%)`;
+            style.push(`mask-image:${maskVal}`, `-webkit-mask-image:${maskVal}`);
+          }
         }
 
         if (l.kind === 'component') {
@@ -1046,14 +1134,34 @@ function createAppServer(configOverrides = {}, deps = {}) {
           if (!comp) return '';
           const filters = [];
           if (Number(l.hueRotate)) filters.push(`hue-rotate(${Number(l.hueRotate)}deg)`);
-          if (l.brightness !== undefined && Number(l.brightness) !== 100) filters.push(`brightness(${Number(l.brightness)}%)`);
+          const cutoff = Math.max(0, Math.min(50, Number(l.bgCutoff) || 0));
+          let bright = l.brightness !== undefined ? Number(l.brightness) : 100;
+          let contrast = 100;
+          if (cutoff > 0) {
+            if (l.blendMode === 'multiply') {
+              contrast += cutoff * 0.7;
+              bright += cutoff * 0.45;
+            } else {
+              contrast += cutoff * 0.9;
+              bright -= cutoff * 0.35;
+            }
+          }
+          if (Math.round(contrast) !== 100) filters.push(`contrast(${Math.round(contrast)}%)`);
+          if (Math.round(bright) !== 100) filters.push(`brightness(${Math.max(10, Math.round(bright))}%)`);
           if (l.saturate !== undefined && Number(l.saturate) !== 100) filters.push(`saturate(${Number(l.saturate)}%)`);
           if (Number(l.blur)) filters.push(`blur(${Number(l.blur)}px)`);
           if (filters.length) style.push(`filter:${filters.join(' ')}`);
           const pe = l.interactive === false ? 'none' : 'auto';
+          const wantTransparent = Boolean(l.transparentBg || l.completeBlend);
 
           if (mode === 'export') {
-            let compiled = compileComponentHtml(comp, l.controlParameterSet || null, { forIframe: false });
+            let exportCps = l.controlParameterSet || null;
+            if (wantTransparent) {
+              exportCps = exportCps ? JSON.parse(JSON.stringify(exportCps)) : {};
+              exportCps.colours = exportCps.colours || {};
+              exportCps.colours.blendIntoBg = { value: true };
+            }
+            let compiled = compileComponentHtml(comp, exportCps, { forIframe: false });
             if (originBase && comp.folderPath && !/<base\s/i.test(compiled)) {
               const baseHref = `${originBase.replace(/\/$/, '')}/${encodeURI(comp.folderPath)}`;
               if (/<head[^>]*>/i.test(compiled)) {
@@ -1062,20 +1170,23 @@ function createAppServer(configOverrides = {}, deps = {}) {
                 compiled = `<base href="${e(baseHref)}">${compiled}`;
               }
             }
+            const domId = l.id ? ` id="${e(safeCanvasLayerId(l.id))}"` : '';
             return `    <!-- FrameVault Component: ${e(comp.id)} (${e(comp.displayTitle || comp.name)}) -->
-    <div style="${style.join(';')}">
-      <iframe srcdoc="${e(compiled)}" style="width:100%;height:100%;border:0;display:block;pointer-events:${pe};" sandbox="allow-scripts allow-same-origin"></iframe>
+    <div${domId} style="${style.join(';')}">
+      <iframe srcdoc="${e(compiled)}" style="width:100%;height:100%;border:0;display:block;background:transparent;pointer-events:${pe};" sandbox="allow-scripts allow-same-origin"></iframe>
     </div>`;
           }
 
           // Same-origin live preview mode
-          const src = `/api/preview/${encodeURIComponent(comp.id)}`;
-          return `    <div style="${style.join(';')}">
-      <iframe src="${e(src)}" style="width:100%;height:100%;border:0;display:block;pointer-events:${pe};" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
+          const src = `/api/preview/${encodeURIComponent(comp.id)}${wantTransparent ? '?transparent=1' : ''}`;
+          const domId = l.id ? ` id="${e(safeCanvasLayerId(l.id))}"` : '';
+          return `    <div${domId} style="${style.join(';')}">
+      <iframe src="${e(src)}" style="width:100%;height:100%;border:0;display:block;background:transparent;pointer-events:${pe};" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
     </div>`;
         }
 
-        return `    <div style="${style.join(';')}">${buildCanvasBlockHtml(l)}</div>`;
+        const domId = l.id ? ` id="${e(safeCanvasLayerId(l.id))}"` : '';
+        return `    <div${domId} style="${style.join(';')}">${buildCanvasBlockHtml(l)}</div>`;
       }).filter(Boolean).join('\n');
 
       return `<!DOCTYPE html>
@@ -1087,6 +1198,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     html, body {
       min-height: 100vh;
       background: ${e(pageBg)};
@@ -1106,11 +1218,17 @@ function createAppServer(configOverrides = {}, deps = {}) {
     .ok-cb-navbar { width:100%; height:100%; display:flex; align-items:center; justify-content:space-between; gap:16px; }
     .ok-cb-nav-brand { font-weight:700; font-size:15px; letter-spacing:-0.02em; white-space:nowrap; }
     .ok-cb-nav-links { display:flex; align-items:center; gap:24px; font-size:13.5px; opacity:0.85; }
-    .ok-cb-nav-cta { padding:8px 16px; border-radius:999px; font-size:13px; font-weight:600; color:#fff; white-space:nowrap; }
+    .ok-cb-nav-link { color:inherit; text-decoration:none; transition:opacity 0.15s ease; }
+    .ok-cb-nav-link:hover { opacity:1; text-decoration:underline; }
+    .ok-cb-nav-cta { padding:8px 16px; border-radius:999px; font-size:13px; font-weight:600; color:#fff; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; transition:opacity 0.15s ease, transform 0.15s ease; }
+    .ok-cb-nav-cta:hover { opacity:0.92; transform:translateY(-1px); }
     .ok-cb-heading { width:100%; height:100%; line-height:1.06; letter-spacing:-0.035em; word-break:break-word; }
     .ok-cb-text { width:100%; height:100%; line-height:1.55; }
-    .ok-cb-button { width:100%; height:100%; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .ok-cb-card { width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; gap:10px; }
+    .ok-cb-button { width:100%; height:100%; display:flex; align-items:center; justify-content:center; cursor:pointer; text-decoration:none; transition:opacity 0.15s ease, transform 0.15s ease; }
+    .ok-cb-button:hover { opacity:0.92; transform:translateY(-1px); }
+    .ok-cb-card { width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; gap:10px; text-decoration:none; }
+    .ok-cb-card-link { cursor:pointer; transition:transform 0.18s ease, border-color 0.18s ease; }
+    .ok-cb-card-link:hover { transform:translateY(-2px); }
     .ok-cb-card-title { font-size:18px; font-weight:650; letter-spacing:-0.02em; }
     .ok-cb-card-body { line-height:1.5; opacity:0.78; }
   </style>
@@ -1798,7 +1916,7 @@ ${nodesHtml}
       // Dynamic sanitized & compressed components-data.js (~20 KB raw / ~3 KB brotli, ZERO htmlSource!)
       if (safeUrl === '/components-data.js') {
         return sendCompressedAsset(req, res, config, catalog.publicScriptAsset, 'application/javascript; charset=utf-8', {
-          'Cache-Control': 'public, max-age=300'
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600'
         });
       }
 
@@ -1859,7 +1977,7 @@ ${nodesHtml}
             return res.end('Not found');
           }
           const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-          const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=300';
+          const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=3600';
           return sendCompressedAsset(req, res, config, asset, contentType, {
             'Cache-Control': cacheControl
           });
@@ -1877,6 +1995,20 @@ ${nodesHtml}
 
         const contentType = MIME_TYPES[ext] || 'application/octet-stream';
         const range = req.headers.range;
+        const isMediaAsset = ext === '.mp4' || ext === '.jpg' || ext === '.jpeg' || ext === '.png' || ext === '.webp' || ext === '.gif' || ext === '.svg' || ext === '.woff2';
+        const fileEtag = isMediaAsset ? `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"` : null;
+
+        if (fileEtag && !range && String(req.headers['if-none-match'] || '').trim() === fileEtag) {
+          res.writeHead(
+            304,
+            applySecurityHeaders(req, res, config, {
+              ETag: fileEtag,
+              'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+              'Access-Control-Allow-Origin': '*'
+            })
+          );
+          return res.end();
+        }
 
         if (range && ext === '.mp4') {
           const parts = range.replace(/bytes=/, '').split('-');
@@ -1897,7 +2029,8 @@ ${nodesHtml}
               'Accept-Ranges': 'bytes',
               'Content-Length': end - start + 1,
               'Content-Type': contentType,
-              'Cache-Control': 'public, max-age=300'
+              ETag: fileEtag,
+              'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
             })
           );
           if (req.method === 'HEAD') return res.end();
@@ -1912,9 +2045,10 @@ ${nodesHtml}
           'Content-Length': stat.size,
           'Content-Type': contentType
         };
-        if (ext === '.mp4' || ext === '.jpg' || ext === '.jpeg' || ext === '.png' || ext === '.webp' || ext === '.gif' || ext === '.svg') {
+        if (isMediaAsset) {
           headers['Accept-Ranges'] = 'bytes';
-          headers['Cache-Control'] = 'public, max-age=300';
+          headers.ETag = fileEtag;
+          headers['Cache-Control'] = 'public, max-age=86400, stale-while-revalidate=604800';
           headers['Access-Control-Allow-Origin'] = '*';
         }
         res.writeHead(200, applySecurityHeaders(req, res, config, headers));

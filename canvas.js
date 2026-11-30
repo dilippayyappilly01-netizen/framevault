@@ -39,6 +39,7 @@
 
   const undoBtn = document.getElementById('btnCanvasUndo');
   const redoBtn = document.getElementById('btnCanvasRedo');
+  const completeBlendBtn = document.getElementById('btnCanvasCompleteBlend');
   const snapBtn = document.getElementById('btnCanvasSnap');
   const fullscreenBtn = document.getElementById('btnCanvasFullscreen');
   const templateSelectEl = document.getElementById('canvasTemplateSelect');
@@ -100,6 +101,7 @@
     snap: true,
     snapSize: 16,
     showGrid: true,
+    completeBlend: false,
     isFullscreen: false,
     pageBg: '#09090b',
     pageHeight: 1200,
@@ -119,6 +121,7 @@
       pageBg: state.pageBg,
       pageHeight: state.pageHeight,
       viewport: state.viewport,
+      completeBlend: state.completeBlend,
       layers: state.layers
     });
   }
@@ -140,6 +143,7 @@
       const parsed = JSON.parse(jsonStr);
       state.pageBg = parsed.pageBg || '#09090b';
       state.pageHeight = clamp(Number(parsed.pageHeight) || 1200, 600, 4800);
+      state.completeBlend = Boolean(parsed.completeBlend);
       if (parsed.viewport && VIEWPORT_WIDTHS[parsed.viewport]) {
         state.viewport = parsed.viewport;
       }
@@ -184,6 +188,7 @@
       if (!parsed || !Array.isArray(parsed.layers)) return false;
       state.pageBg = parsed.pageBg || '#09090b';
       state.pageHeight = clamp(Number(parsed.pageHeight) || 1200, 600, 4800);
+      state.completeBlend = Boolean(parsed.completeBlend);
       if (parsed.viewport && VIEWPORT_WIDTHS[parsed.viewport]) {
         state.viewport = parsed.viewport;
       }
@@ -192,6 +197,108 @@
     } catch (_) {
       return false;
     }
+  }
+
+  // ========================================================================
+  // COMPLETE BLEND INTO BACKGROUND HELPERS
+  // ========================================================================
+  function isLightColor(cssColor) {
+    const s = String(cssColor || '').trim().toLowerCase();
+    let r = 9, g = 9, b = 11;
+    if (s.startsWith('#')) {
+      let h = s.slice(1);
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      if (h.length >= 6) {
+        r = parseInt(h.slice(0, 2), 16) || 0;
+        g = parseInt(h.slice(2, 4), 16) || 0;
+        b = parseInt(h.slice(4, 6), 16) || 0;
+      }
+    } else {
+      const m = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
+      if (m) {
+        r = parseFloat(m[1]) || 0;
+        g = parseFloat(m[2]) || 0;
+        b = parseFloat(m[3]) || 0;
+      }
+    }
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    return lum >= 0.5;
+  }
+
+  function resolveCompleteBlendMode() {
+    return isLightColor(state.pageBg) ? 'multiply' : 'screen';
+  }
+
+  function isBaseBackdropLayer(l) {
+    if (!l || l.kind !== 'component') return false;
+    const bw = getArtboardWidth();
+    return l.section === 'backgrounds' && (Number(l.zIndex) || 1) <= 2 && l.w >= bw * 0.9;
+  }
+
+  function applyCompleteBlendToLayer(layer, enable) {
+    if (!layer || layer.kind !== 'component') return;
+    if (enable) {
+      layer.completeBlend = true;
+      layer.transparentBg = true;
+      layer.blendMode = resolveCompleteBlendMode();
+      layer.edgeFeather = 65;
+      layer.featherShape = 'auto';
+      layer.bgCutoff = 16;
+      layer.borderRadius = 0;
+    } else {
+      layer.completeBlend = false;
+      layer.transparentBg = false;
+      layer.blendMode = 'normal';
+      layer.edgeFeather = 0;
+      layer.featherShape = 'auto';
+      layer.bgCutoff = 0;
+    }
+  }
+
+  function syncCompleteBlendModesWithPageBg() {
+    const targetMode = resolveCompleteBlendMode();
+    for (const l of state.layers) {
+      if (l.kind === 'component' && l.completeBlend) {
+        l.blendMode = targetMode;
+      }
+    }
+  }
+
+  function setCanvasCompleteBlend(enable, recordHistory = true) {
+    const next = Boolean(enable);
+    if (recordHistory) pushHistory();
+    state.completeBlend = next;
+
+    const hasBaseBg = state.layers.some(isBaseBackdropLayer);
+    for (const l of state.layers) {
+      if (l.kind !== 'component') continue;
+      if (next) {
+        if (hasBaseBg && isBaseBackdropLayer(l)) {
+          // Keep full-bleed base backdrop solid, softly dissolving only its bottom edge if shorter than page
+          l.completeBlend = false;
+          l.transparentBg = false;
+          l.blendMode = 'normal';
+          l.edgeFeather = l.h < state.pageHeight - 20 ? 35 : 0;
+          l.featherShape = 'edges';
+          l.bgCutoff = 0;
+          l.borderRadius = 0;
+        } else {
+          applyCompleteBlendToLayer(l, true);
+        }
+      } else {
+        if (l.completeBlend) {
+          applyCompleteBlendToLayer(l, false);
+        } else if (hasBaseBg && isBaseBackdropLayer(l)) {
+          l.edgeFeather = 0;
+        }
+      }
+    }
+
+    saveToStorage();
+    renderAll();
+    toast(next
+      ? 'Complete Blend ON — canvas & components seamlessly dissolved into background'
+      : 'Complete Blend OFF — restored standard canvas framing');
   }
 
   // ========================================================================
@@ -235,6 +342,10 @@
       y = opts.y ?? 140;
     }
 
+    const useCompleteBlend = opts.completeBlend !== undefined
+      ? Boolean(opts.completeBlend)
+      : (state.completeBlend && !isBg);
+
     return {
       id: uid('comp'),
       kind: 'component',
@@ -251,9 +362,13 @@
       locked: false,
       paused: false,
       opacity: opts.opacity !== undefined ? opts.opacity : 100,
-      borderRadius: opts.borderRadius !== undefined ? opts.borderRadius : borderRadius,
-      blendMode: opts.blendMode || 'normal',
-      edgeFeather: opts.edgeFeather !== undefined ? opts.edgeFeather : 0,
+      borderRadius: opts.borderRadius !== undefined ? opts.borderRadius : (useCompleteBlend ? 0 : borderRadius),
+      completeBlend: useCompleteBlend,
+      transparentBg: opts.transparentBg !== undefined ? Boolean(opts.transparentBg) : useCompleteBlend,
+      blendMode: opts.blendMode || (useCompleteBlend ? resolveCompleteBlendMode() : 'normal'),
+      edgeFeather: opts.edgeFeather !== undefined ? opts.edgeFeather : (useCompleteBlend ? 65 : 0),
+      featherShape: opts.featherShape || 'auto',
+      bgCutoff: opts.bgCutoff !== undefined ? opts.bgCutoff : (useCompleteBlend ? 16 : 0),
       hueRotate: 0,
       brightness: 100,
       saturate: 100,
@@ -289,6 +404,10 @@
         navLinks: opts.navLinks || 'Product, Showcase, Pricing, Docs',
         ctaText: opts.ctaText || 'Get Started',
         ctaBg: opts.ctaBg || '#0b4dff',
+        ctaActionType: opts.ctaActionType || 'url',
+        ctaUrl: opts.ctaUrl || '',
+        ctaTargetId: opts.ctaTargetId || '',
+        ctaNewTab: opts.ctaNewTab !== undefined ? Boolean(opts.ctaNewTab) : true,
         fontSize: 14,
         fontWeight: '600',
         textAlign: 'left',
@@ -370,6 +489,10 @@
         borderColor: opts.borderColor || 'rgba(255, 255, 255, 0.16)',
         textColor: opts.textColor || '#ffffff',
         text: opts.text || 'Start Building',
+        actionType: opts.actionType || 'url',
+        actionUrl: opts.actionUrl || '',
+        actionTargetId: opts.actionTargetId || '',
+        openInNewTab: opts.openInNewTab !== undefined ? Boolean(opts.openInNewTab) : true,
         fontSize: opts.fontSize ?? 15,
         fontWeight: '600',
         textAlign: 'center',
@@ -398,6 +521,10 @@
       textColor: opts.textColor || '#ffffff',
       title: opts.title || 'Realtime 3D Shaders',
       text: opts.text || 'Drop-in WebGL & Canvas components tuned for 60fps across desktop and mobile.',
+      actionType: opts.actionType || 'none',
+      actionUrl: opts.actionUrl || '',
+      actionTargetId: opts.actionTargetId || '',
+      openInNewTab: opts.openInNewTab !== undefined ? Boolean(opts.openInNewTab) : true,
       fontSize: opts.fontSize ?? 14,
       fontWeight: '500',
       textAlign: 'left',
@@ -779,8 +906,13 @@
     artboardEl.style.width = `${bw}px`;
     artboardEl.style.height = `${bh}px`;
     artboardEl.style.backgroundColor = state.pageBg;
-    artboardEl.classList.toggle('show-grid', state.showGrid && state.mode === 'edit');
+    artboardEl.classList.toggle('show-grid', state.showGrid && state.mode === 'edit' && !state.completeBlend);
+    artboardEl.classList.toggle('is-complete-blend', state.completeBlend);
     artboardEl.classList.toggle('mode-interact', state.mode === 'interact');
+    if (stageViewportEl) {
+      stageViewportEl.classList.toggle('is-complete-blend', state.completeBlend);
+      stageViewportEl.style.backgroundColor = state.completeBlend ? state.pageBg : '';
+    }
 
     let scale = 1;
     if (state.zoomMode === 'fit') {
@@ -801,12 +933,73 @@
     }
   }
 
+  function safeLayerDomId(id) {
+    return 'fv-layer-' + String(id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  }
+
+  function sanitizeActionUrl(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^(https?:\/\/|mailto:|tel:|#|\/)/i.test(s)) return s;
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(s)) return 'https://' + s;
+    return '';
+  }
+
+  function parseNavLinks(raw) {
+    return String(raw || '')
+      .split(/[,\n]/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(item => {
+        const idx = item.indexOf('|');
+        if (idx === -1) return { label: item, href: '' };
+        return {
+          label: item.slice(0, idx).trim(),
+          href: sanitizeActionUrl(item.slice(idx + 1).trim())
+        };
+      })
+      .filter(item => item.label);
+  }
+
+  function resolveBlockAction(actionType, actionUrl, actionTargetId, openInNewTab) {
+    const type = actionType || 'none';
+    if (type === 'scroll' && actionTargetId) {
+      return {
+        href: `#${safeLayerDomId(actionTargetId)}`,
+        targetAttr: '',
+        scrollTargetId: actionTargetId
+      };
+    }
+    if (type === 'url') {
+      const url = sanitizeActionUrl(actionUrl);
+      if (url) {
+        const isExternal = /^https?:\/\//i.test(url);
+        const newTab = openInNewTab !== undefined ? Boolean(openInNewTab) : isExternal;
+        return {
+          href: url,
+          targetAttr: newTab && !url.startsWith('#') ? ' target="_blank" rel="noopener noreferrer"' : '',
+          scrollTargetId: ''
+        };
+      }
+    }
+    return { href: '', targetAttr: '', scrollTargetId: '' };
+  }
+
   function renderBlockInnerHtml(l) {
     if (l.blockType === 'navbar') {
-      const links = String(l.navLinks || '')
-        .split(',')
-        .map(s => s.trim())
-        .filter(Boolean);
+      const links = parseNavLinks(l.navLinks);
+      const ctaAct = resolveBlockAction(l.ctaActionType || 'url', l.ctaUrl, l.ctaTargetId, l.ctaNewTab);
+      const linksHtml = links.map(lk => {
+        if (!lk.href) return `<span>${escapeHtml(lk.label)}</span>`;
+        const isExt = /^https?:\/\//i.test(lk.href);
+        const targetAttr = isExt ? ' target="_blank" rel="noopener noreferrer"' : '';
+        return `<a class="ok-cb-nav-link" href="${escapeHtml(lk.href)}"${targetAttr}>${escapeHtml(lk.label)}</a>`;
+      }).join('');
+      const ctaHtml = l.ctaText
+        ? (ctaAct.href
+          ? `<a class="ok-cb-nav-cta" href="${escapeHtml(ctaAct.href)}"${ctaAct.targetAttr}${ctaAct.scrollTargetId ? ` data-fv-scroll-target="${escapeHtml(ctaAct.scrollTargetId)}"` : ''} style="background:${escapeHtml(l.ctaBg || '#0b4dff')};">${escapeHtml(l.ctaText)}</a>`
+          : `<span class="ok-cb-nav-cta" style="background:${escapeHtml(l.ctaBg || '#0b4dff')};">${escapeHtml(l.ctaText)}</span>`)
+        : '';
       return `
         <div class="ok-cb-navbar" style="
           background:${escapeHtml(l.bgColor)};
@@ -819,9 +1012,9 @@
         ">
           <div class="ok-cb-nav-brand">${escapeHtml(l.brandText || 'Brand')}</div>
           <div class="ok-cb-nav-links">
-            ${links.map(lk => `<span>${escapeHtml(lk)}</span>`).join('')}
+            ${linksHtml}
           </div>
-          ${l.ctaText ? `<span class="ok-cb-nav-cta" style="background:${escapeHtml(l.ctaBg || '#0b4dff')};">${escapeHtml(l.ctaText)}</span>` : ''}
+          ${ctaHtml}
         </div>
       `;
     }
@@ -855,43 +1048,119 @@
     }
 
     if (l.blockType === 'button') {
-      return `
-        <div class="ok-cb-button" style="
-          background:${escapeHtml(l.bgColor || '#0b4dff')};
-          color:${escapeHtml(l.textColor || '#ffffff')};
-          border:1px solid ${escapeHtml(l.borderColor || 'transparent')};
-          border-radius:${l.borderRadius ?? 999}px;
-          font-size:${l.fontSize || 15}px;
-          font-weight:${escapeHtml(l.fontWeight || '600')};
-        ">${escapeHtml(l.text || 'Button')}</div>
+      const act = resolveBlockAction(l.actionType || 'url', l.actionUrl, l.actionTargetId, l.openInNewTab);
+      const styleStr = `
+        background:${escapeHtml(l.bgColor || '#0b4dff')};
+        color:${escapeHtml(l.textColor || '#ffffff')};
+        border:1px solid ${escapeHtml(l.borderColor || 'transparent')};
+        border-radius:${l.borderRadius ?? 999}px;
+        font-size:${l.fontSize || 15}px;
+        font-weight:${escapeHtml(l.fontWeight || '600')};
       `;
+      if (act.href) {
+        return `<a class="ok-cb-button" href="${escapeHtml(act.href)}"${act.targetAttr}${act.scrollTargetId ? ` data-fv-scroll-target="${escapeHtml(act.scrollTargetId)}"` : ''} style="${styleStr}">${escapeHtml(l.text || 'Button')}</a>`;
+      }
+      return `<div class="ok-cb-button" style="${styleStr}">${escapeHtml(l.text || 'Button')}</div>`;
     }
 
     // Glass Card
-    return `
-      <div class="ok-cb-card" style="
-        background:${escapeHtml(l.bgColor)};
-        border:1px solid ${escapeHtml(l.borderColor)};
-        color:${escapeHtml(l.textColor)};
-        border-radius:${l.borderRadius ?? 20}px;
-        backdrop-filter:blur(${l.backdropBlur || 0}px);
-        -webkit-backdrop-filter:blur(${l.backdropBlur || 0}px);
-        padding:${l.padding || 24}px;
-        text-align:${escapeHtml(l.textAlign || 'left')};
-      ">
-        <div class="ok-cb-card-title">${escapeHtml(l.title || 'Card Title')}</div>
-        <div class="ok-cb-card-body" style="font-size:${l.fontSize || 14}px;">${escapeHtml(l.text || '')}</div>
-      </div>
+    const cardAct = resolveBlockAction(l.actionType || 'none', l.actionUrl, l.actionTargetId, l.openInNewTab);
+    const cardStyle = `
+      background:${escapeHtml(l.bgColor)};
+      border:1px solid ${escapeHtml(l.borderColor)};
+      color:${escapeHtml(l.textColor)};
+      border-radius:${l.borderRadius ?? 20}px;
+      backdrop-filter:blur(${l.backdropBlur || 0}px);
+      -webkit-backdrop-filter:blur(${l.backdropBlur || 0}px);
+      padding:${l.padding || 24}px;
+      text-align:${escapeHtml(l.textAlign || 'left')};
     `;
+    const cardInner = `
+      <div class="ok-cb-card-title">${escapeHtml(l.title || 'Card Title')}</div>
+      <div class="ok-cb-card-body" style="font-size:${l.fontSize || 14}px;">${escapeHtml(l.text || '')}</div>
+    `;
+    if (cardAct.href) {
+      return `<a class="ok-cb-card ok-cb-card-link" href="${escapeHtml(cardAct.href)}"${cardAct.targetAttr}${cardAct.scrollTargetId ? ` data-fv-scroll-target="${escapeHtml(cardAct.scrollTargetId)}"` : ''} style="${cardStyle}">${cardInner}</a>`;
+    }
+    return `<div class="ok-cb-card" style="${cardStyle}">${cardInner}</div>`;
   }
 
   function buildFilterCss(l) {
     const parts = [];
     if (l.hueRotate) parts.push(`hue-rotate(${l.hueRotate}deg)`);
-    if (l.brightness !== undefined && l.brightness !== 100) parts.push(`brightness(${l.brightness}%)`);
+    const cutoff = clamp(Number(l.bgCutoff) || 0, 0, 50);
+    let bright = l.brightness !== undefined ? Number(l.brightness) : 100;
+    let contrast = 100;
+    if (cutoff > 0) {
+      const isLightBlend = l.blendMode === 'multiply' || (l.completeBlend && isLightColor(state.pageBg));
+      if (isLightBlend) {
+        contrast += cutoff * 0.7;
+        bright += cutoff * 0.45;
+      } else {
+        contrast += cutoff * 0.9;
+        bright -= cutoff * 0.35;
+      }
+    }
+    if (Math.round(contrast) !== 100) parts.push(`contrast(${Math.round(contrast)}%)`);
+    if (Math.round(bright) !== 100) parts.push(`brightness(${Math.max(10, Math.round(bright))}%)`);
     if (l.saturate !== undefined && l.saturate !== 100) parts.push(`saturate(${l.saturate}%)`);
     if (l.blur) parts.push(`blur(${l.blur}px)`);
     return parts.join(' ');
+  }
+
+  function resolveFeatherShape(l) {
+    if (l.featherShape === 'radial' || l.featherShape === 'edges') return l.featherShape;
+    const aspect = (Number(l.w) || 1) / Math.max(1, Number(l.h) || 1);
+    if (l.section === 'backgrounds' || l.section === 'carasols' || aspect > 1.75) {
+      return 'edges';
+    }
+    return 'radial';
+  }
+
+  function buildEdgeMaskCss(l) {
+    const feather = clamp(Number(l.edgeFeather) || 0, 0, 100);
+    if (feather <= 0) return { maskImage: '', maskComposite: '', webkitMaskComposite: '' };
+
+    const shape = resolveFeatherShape(l);
+    if (shape === 'edges') {
+      // Smooth 4-edge linear dissolve using intersect composite so wide layers melt seamlessly without oval clipping
+      const edgePct = clamp(Math.round(feather * 0.42), 4, 44);
+      const mid1 = Math.round(edgePct * 0.35);
+      const mid2 = Math.round(edgePct * 0.7);
+      const rightStart = 100 - edgePct;
+      const rightMid1 = 100 - mid2;
+      const rightMid2 = 100 - mid1;
+      const hGrad = `linear-gradient(to right, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
+      const vGrad = `linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
+      return {
+        maskImage: `${hGrad}, ${vGrad}`,
+        maskComposite: 'intersect',
+        webkitMaskComposite: 'source-in'
+      };
+    }
+
+    // Smooth cubic-eased radial dissolve ending cleanly inside closest-side so zero rectangle corner shows
+    const core = clamp(Math.round(92 - feather * 0.68), 18, 88);
+    const span = 100 - core;
+    const s1 = Math.round(core + span * 0.25);
+    const s2 = Math.round(core + span * 0.52);
+    const s3 = Math.round(core + span * 0.76);
+    const s4 = Math.round(core + span * 0.92);
+    return {
+      maskImage: `radial-gradient(ellipse closest-side at center, #000 ${core}%, rgba(0,0,0,0.88) ${s1}%, rgba(0,0,0,0.52) ${s2}%, rgba(0,0,0,0.18) ${s3}%, rgba(0,0,0,0.03) ${s4}%, transparent 100%)`,
+      maskComposite: '',
+      webkitMaskComposite: ''
+    };
+  }
+
+  function postIframeBlendState(ifr, transparent) {
+    if (!ifr || !ifr.contentWindow) return;
+    try {
+      ifr.contentWindow.postMessage(
+        { type: 'ORIGINKIT_SET_CANVAS_BLEND', transparent: Boolean(transparent) },
+        window.location.origin
+      );
+    } catch (_) {}
   }
 
   function syncArtboardNodes() {
@@ -919,6 +1188,7 @@
       if (isNew) {
         nodeEl = document.createElement('div');
         nodeEl.className = 'ok-canvas-node';
+        nodeEl.id = safeLayerDomId(l.id);
         nodeEl.setAttribute('data-node-id', l.id);
 
         if (l.kind === 'component') {
@@ -935,7 +1205,7 @@
                 <button type="button" data-nt="up" title="Bring Forward">&uarr;</button>
                 <button type="button" data-nt="down" title="Send Backward">&darr;</button>
                 <button type="button" data-nt="bg" title="Fill as Full Background">BG</button>
-                <button type="button" data-nt="blend" title="Cycle Blend Into Background (Dark BG / Light BG / Off)">Blend</button>
+                <button type="button" data-nt="blend" title="Toggle Complete Blend Into Background (Complete / Dark BG / Light BG / Off)">Blend</button>
                 <button type="button" data-nt="studio" title="Customize in Parametric Studio">Studio</button>
                 <button type="button" data-nt="del" class="ok-canvas-danger-text" title="Delete">&times;</button>
               </div>
@@ -990,27 +1260,34 @@
       nodeEl.style.mixBlendMode = l.blendMode || 'normal';
 
       const isSelected = l.id === state.selectedId && state.mode === 'edit';
+      const isBlended = l.kind === 'component' && Boolean(l.completeBlend || l.transparentBg || (l.blendMode && l.blendMode !== 'normal') || (Number(l.edgeFeather) || 0) > 0);
       nodeEl.classList.toggle('is-selected', isSelected);
       nodeEl.classList.toggle('is-locked', Boolean(l.locked));
       nodeEl.classList.toggle('is-paused', Boolean(l.paused));
+      nodeEl.classList.toggle('is-complete-blend', Boolean(l.completeBlend));
+
+      const blendBtn = nodeEl.querySelector('[data-nt="blend"]');
+      if (blendBtn) {
+        blendBtn.classList.toggle('is-active', isBlended);
+        blendBtn.textContent = l.completeBlend ? 'Blended' : 'Blend';
+      }
 
       const innerEl = nodeEl.querySelector('.ok-canvas-node-inner');
       if (innerEl) {
         innerEl.style.borderRadius = `${l.borderRadius || 0}px`;
         innerEl.style.filter = l.kind === 'component' ? buildFilterCss(l) : '';
-        const feather = Math.max(0, Math.min(100, Number(l.edgeFeather) || 0));
-        if (l.kind === 'component' && feather > 0) {
-          const innerStop = Math.max(25, Math.round(100 - feather * 0.65));
-          const maskVal = `radial-gradient(ellipse at center, #000 ${innerStop}%, transparent 100%)`;
-          innerEl.style.maskImage = maskVal;
-          innerEl.style.webkitMaskImage = maskVal;
+        if (l.kind === 'component') {
+          const mask = buildEdgeMaskCss(l);
+          innerEl.style.maskImage = mask.maskImage;
+          innerEl.style.webkitMaskImage = mask.maskImage;
+          innerEl.style.maskComposite = mask.maskComposite;
+          innerEl.style.webkitMaskComposite = mask.webkitMaskComposite;
+          innerEl.style.background = isBlended ? 'transparent' : '';
         } else {
           innerEl.style.maskImage = '';
           innerEl.style.webkitMaskImage = '';
-        }
-        if (l.kind === 'component' && ((l.blendMode && l.blendMode !== 'normal') || feather > 0)) {
-          innerEl.style.background = 'transparent';
-        } else {
+          innerEl.style.maskComposite = '';
+          innerEl.style.webkitMaskComposite = '';
           innerEl.style.background = '';
         }
       }
@@ -1024,11 +1301,21 @@
       if (l.kind === 'component') {
         const ifr = nodeEl.querySelector('.ok-canvas-comp-iframe');
         if (ifr) {
-          const previewUrl = `/api/preview/${encodeURIComponent(l.compId)}`;
+          const wantTransparent = Boolean(l.transparentBg || l.completeBlend);
+          const previewUrl = `/api/preview/${encodeURIComponent(l.compId)}${wantTransparent ? '?transparent=1' : ''}`;
+          if (!ifr.__fvBlendLoadBound) {
+            ifr.__fvBlendLoadBound = true;
+            ifr.addEventListener('load', () => {
+              const cur = state.layers.find(x => x.id === l.id);
+              if (cur) postIframeBlendState(ifr, Boolean(cur.transparentBg || cur.completeBlend));
+            });
+          }
           if (l.paused || !l.visible) {
             if (ifr.getAttribute('src')) ifr.removeAttribute('src');
           } else if (ifr.getAttribute('src') !== previewUrl) {
             ifr.src = previewUrl;
+          } else {
+            postIframeBlendState(ifr, wantTransparent);
           }
           ifr.style.pointerEvents = state.mode === 'interact' && l.interactive !== false ? 'auto' : 'none';
         }
@@ -1066,17 +1353,25 @@
           const layer = state.layers.find(x => x.id === layerId);
           if (layer) {
             pushHistory();
-            if (!layer.blendMode || layer.blendMode === 'normal') {
+            if (!layer.completeBlend && (!layer.blendMode || layer.blendMode === 'normal') && !(layer.edgeFeather > 0)) {
+              applyCompleteBlendToLayer(layer, true);
+              toast(`Complete Blend ON for "${layer.name}" — dissolved into background`);
+            } else if (layer.completeBlend) {
+              layer.completeBlend = false;
+              layer.transparentBg = true;
               layer.blendMode = 'screen';
               layer.edgeFeather = 30;
-              toast(`Blended "${layer.name}" into Dark BG (Screen + 30% feather)`);
+              layer.bgCutoff = 10;
+              toast(`Blended "${layer.name}" into Dark BG (Screen)`);
             } else if (layer.blendMode === 'screen') {
+              layer.completeBlend = false;
+              layer.transparentBg = true;
               layer.blendMode = 'multiply';
               layer.edgeFeather = 25;
-              toast(`Blended "${layer.name}" into Light BG (Multiply + 25% feather)`);
+              layer.bgCutoff = 10;
+              toast(`Blended "${layer.name}" into Light BG (Multiply)`);
             } else {
-              layer.blendMode = 'normal';
-              layer.edgeFeather = 0;
+              applyCompleteBlendToLayer(layer, false);
               toast(`Blend off for "${layer.name}"`);
             }
             syncArtboardNodes();
@@ -1282,6 +1577,10 @@
             <button type="button" class="ok-insp-swatch" data-pg-bg="#fafafa" style="background:#fafafa;" title="Soft White"></button>
             <button type="button" class="ok-insp-swatch" data-pg-bg="#ffffff" style="background:#ffffff;" title="Pure White"></button>
           </div>
+          <div class="ok-insp-row ok-insp-check-row" style="margin-top:6px;">
+            <label><input type="checkbox" id="inspCompleteBlendCanvas" ${state.completeBlend ? 'checked' : ''}> Complete Blend Into Background</label>
+          </div>
+          <div class="ok-insp-hint">Dissolves the artboard frame and all component boxes seamlessly into the page background.</div>
         </div>
 
         <div class="ok-insp-group">
@@ -1315,14 +1614,18 @@
         bgPicker.addEventListener('input', (e) => {
           state.pageBg = e.target.value;
           if (bgText) bgText.value = state.pageBg;
+          syncCompleteBlendModesWithPageBg();
           updateArtboardScale();
+          syncArtboardNodes();
           saveToStorage();
         });
       }
       if (bgText) {
         bgText.addEventListener('change', (e) => {
           state.pageBg = e.target.value.trim() || '#09090b';
+          syncCompleteBlendModesWithPageBg();
           updateArtboardScale();
+          syncArtboardNodes();
           saveToStorage();
         });
       }
@@ -1330,10 +1633,15 @@
         btn.addEventListener('click', () => {
           pushHistory();
           state.pageBg = btn.getAttribute('data-pg-bg');
+          syncCompleteBlendModesWithPageBg();
           renderInspector();
           updateArtboardScale();
+          syncArtboardNodes();
           saveToStorage();
         });
+      });
+      document.getElementById('inspCompleteBlendCanvas')?.addEventListener('change', (e) => {
+        setCanvasCompleteBlend(e.target.checked, true);
       });
       document.getElementById('inspPageHeight')?.addEventListener('change', (e) => {
         pushHistory();
@@ -1399,16 +1707,34 @@
         ${geometryHtml}
         <div class="ok-insp-group">
           <div class="ok-insp-group-title">Blend Into Background</div>
+          <button type="button" class="ok-insp-blend-complete-btn ${layer.completeBlend ? 'is-active' : ''}" data-insp-blend-preset="complete" title="Transparent iframe + auto luminance blend + multi-stop edge dissolve + background box cutoff">
+            ${layer.completeBlend ? '&#10003; Complete Blend Active' : 'Complete Blend Into Background'}
+          </button>
           <div class="ok-insp-comp-actions" style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:8px;">
-            <button type="button" class="ok-btn-secondary ${(!layer.blendMode || layer.blendMode === 'normal') && !(layer.edgeFeather > 0) ? 'is-active' : ''}" data-insp-blend-preset="off" style="height:28px;font-size:11px;padding:0 6px;">Off</button>
-            <button type="button" class="ok-btn-secondary ${layer.blendMode === 'screen' ? 'is-active' : ''}" data-insp-blend-preset="screen" style="height:28px;font-size:11px;padding:0 6px;" title="Makes dark/black backgrounds transparent">Dark BG</button>
-            <button type="button" class="ok-btn-secondary ${layer.blendMode === 'plus-lighter' ? 'is-active' : ''}" data-insp-blend-preset="plus-lighter" style="height:28px;font-size:11px;padding:0 6px;" title="Additive luminous glow blend">Glow</button>
-            <button type="button" class="ok-btn-secondary ${layer.blendMode === 'multiply' ? 'is-active' : ''}" data-insp-blend-preset="multiply" style="height:28px;font-size:11px;padding:0 6px;" title="Makes light/white backgrounds transparent">Light BG</button>
-            <button type="button" class="ok-btn-secondary ${(!layer.blendMode || layer.blendMode === 'normal') && (layer.edgeFeather > 0) ? 'is-active' : ''}" data-insp-blend-preset="feather" style="height:28px;font-size:11px;padding:0 6px;grid-column:span 2;" title="Softly feather edges into any background">Soft Feather</button>
+            <button type="button" class="ok-btn-secondary ${!layer.completeBlend && !layer.transparentBg && (!layer.blendMode || layer.blendMode === 'normal') && !(layer.edgeFeather > 0) ? 'is-active' : ''}" data-insp-blend-preset="off" style="height:28px;font-size:11px;padding:0 6px;">Off</button>
+            <button type="button" class="ok-btn-secondary ${!layer.completeBlend && layer.blendMode === 'screen' ? 'is-active' : ''}" data-insp-blend-preset="screen" style="height:28px;font-size:11px;padding:0 6px;" title="Makes dark/black backgrounds transparent">Dark BG</button>
+            <button type="button" class="ok-btn-secondary ${!layer.completeBlend && layer.blendMode === 'plus-lighter' ? 'is-active' : ''}" data-insp-blend-preset="plus-lighter" style="height:28px;font-size:11px;padding:0 6px;" title="Additive luminous glow blend">Glow</button>
+            <button type="button" class="ok-btn-secondary ${!layer.completeBlend && layer.blendMode === 'multiply' ? 'is-active' : ''}" data-insp-blend-preset="multiply" style="height:28px;font-size:11px;padding:0 6px;" title="Makes light/white backgrounds transparent">Light BG</button>
+            <button type="button" class="ok-btn-secondary ${!layer.completeBlend && (!layer.blendMode || layer.blendMode === 'normal') && (layer.edgeFeather > 0) ? 'is-active' : ''}" data-insp-blend-preset="feather" style="height:28px;font-size:11px;padding:0 6px;grid-column:span 2;" title="Softly feather edges into any background">Soft Feather</button>
+          </div>
+          <div class="ok-insp-row ok-insp-check-row">
+            <label><input type="checkbox" id="inspTransparentBg" ${layer.transparentBg ? 'checked' : ''}> Transparent iframe background</label>
           </div>
           <div class="ok-insp-row">
             <label>Edge Feather <span class="ok-insp-val" id="valInspFeather">${layer.edgeFeather || 0}%</span></label>
             <input type="range" id="inspFeather" min="0" max="100" value="${layer.edgeFeather || 0}">
+          </div>
+          <div class="ok-insp-row">
+            <label for="inspFeatherShape">Dissolve Shape</label>
+            <select id="inspFeatherShape" class="ok-canvas-input">
+              <option value="auto" ${(layer.featherShape || 'auto') === 'auto' ? 'selected' : ''}>Auto (Smart)</option>
+              <option value="radial" ${layer.featherShape === 'radial' ? 'selected' : ''}>Radial (Orbs / 3D)</option>
+              <option value="edges" ${layer.featherShape === 'edges' ? 'selected' : ''}>4-Edge Soft (Wide / BG)</option>
+            </select>
+          </div>
+          <div class="ok-insp-row">
+            <label>BG Cutoff (Kill Box) <span class="ok-insp-val" id="valInspBgCutoff">${layer.bgCutoff || 0}%</span></label>
+            <input type="range" id="inspBgCutoff" min="0" max="50" value="${layer.bgCutoff || 0}">
           </div>
         </div>
         <div class="ok-insp-group">
@@ -1464,29 +1790,64 @@
       });
       bindRange('inspOpacity', 'valInspOpacity', '%', v => { layer.opacity = v; });
       bindRange('inspFeather', 'valInspFeather', '%', v => { layer.edgeFeather = v; });
+      bindRange('inspBgCutoff', 'valInspBgCutoff', '%', v => { layer.bgCutoff = v; });
       bindRange('inspHue', 'valInspHue', '°', v => { layer.hueRotate = v; });
       bindRange('inspBright', 'valInspBright', '%', v => { layer.brightness = v; });
       bindRange('inspSat', 'valInspSat', '%', v => { layer.saturate = v; });
       bindRange('inspBlur', 'valInspBlur', 'px', v => { layer.blur = v; });
+      document.getElementById('inspTransparentBg')?.addEventListener('change', (e) => {
+        pushHistory();
+        layer.transparentBg = e.target.checked;
+        if (!e.target.checked) layer.completeBlend = false;
+        syncArtboardNodes();
+        renderInspector();
+        saveToStorage();
+      });
+      document.getElementById('inspFeatherShape')?.addEventListener('change', (e) => {
+        pushHistory();
+        layer.featherShape = e.target.value || 'auto';
+        syncArtboardNodes();
+        saveToStorage();
+      });
       inspectorBodyEl.querySelectorAll('[data-insp-blend-preset]').forEach(btn => {
         btn.addEventListener('click', () => {
           pushHistory();
           const preset = btn.getAttribute('data-insp-blend-preset');
-          if (preset === 'off') {
-            layer.blendMode = 'normal';
-            layer.edgeFeather = 0;
+          if (preset === 'complete') {
+            applyCompleteBlendToLayer(layer, !layer.completeBlend);
+            syncArtboardNodes();
+            renderInspector();
+            saveToStorage();
+            toast(layer.completeBlend
+              ? `Complete Blend ON for "${layer.name}"`
+              : `Complete Blend OFF for "${layer.name}"`);
+            return;
+          } else if (preset === 'off') {
+            applyCompleteBlendToLayer(layer, false);
           } else if (preset === 'screen') {
+            layer.completeBlend = false;
+            layer.transparentBg = true;
             layer.blendMode = 'screen';
             layer.edgeFeather = 30;
+            layer.bgCutoff = 10;
           } else if (preset === 'plus-lighter') {
+            layer.completeBlend = false;
+            layer.transparentBg = true;
             layer.blendMode = 'plus-lighter';
             layer.edgeFeather = 35;
+            layer.bgCutoff = 12;
           } else if (preset === 'multiply') {
+            layer.completeBlend = false;
+            layer.transparentBg = true;
             layer.blendMode = 'multiply';
             layer.edgeFeather = 25;
+            layer.bgCutoff = 10;
           } else if (preset === 'feather') {
+            layer.completeBlend = false;
+            layer.transparentBg = true;
             layer.blendMode = 'normal';
-            layer.edgeFeather = 50;
+            layer.edgeFeather = 55;
+            layer.bgCutoff = 0;
           }
           syncArtboardNodes();
           renderInspector();
@@ -1497,7 +1858,9 @@
       document.getElementById('inspBlend')?.addEventListener('change', (e) => {
         pushHistory();
         layer.blendMode = e.target.value;
+        if (layer.completeBlend && layer.blendMode === 'normal') layer.completeBlend = false;
         syncArtboardNodes();
+        renderInspector();
         saveToStorage();
       });
       document.getElementById('inspInteractive')?.addEventListener('change', (e) => {
@@ -1507,18 +1870,124 @@
       });
     } else {
       // UI Block Inspector
+      const otherLayers = state.layers.filter(other => other.id !== layer.id);
+      const buildTargetOptions = (selectedId) => [
+        `<option value="">— Select a layer on canvas —</option>`,
+        ...otherLayers.map(other =>
+          `<option value="${escapeHtml(other.id)}" ${selectedId === other.id ? 'selected' : ''}>${escapeHtml(other.name)} (y: ${Math.round(other.y)}px)</option>`
+        )
+      ].join('');
+
       let contentFields = '';
+      let actionGroupHtml = '';
       if (layer.blockType === 'navbar') {
+        const ctaActType = layer.ctaActionType || 'url';
         contentFields = `
           <div class="ok-insp-row"><label>Brand Name</label><input type="text" id="inspBrand" class="ok-canvas-input" value="${escapeHtml(layer.brandText || '')}"></div>
-          <div class="ok-insp-row"><label>Nav Links (comma separated)</label><input type="text" id="inspLinks" class="ok-canvas-input" value="${escapeHtml(layer.navLinks || '')}"></div>
+          <div class="ok-insp-row">
+            <label>Nav Links (Label | URL)</label>
+            <input type="text" id="inspLinks" class="ok-canvas-input" value="${escapeHtml(layer.navLinks || '')}" placeholder="Product | #product, Pricing | https://...">
+            <div class="ok-insp-hint">Use <code>Label | URL</code> separated by commas to make each nav item clickable.</div>
+          </div>
           <div class="ok-insp-row"><label>CTA Label</label><input type="text" id="inspCtaText" class="ok-canvas-input" value="${escapeHtml(layer.ctaText || '')}"></div>
           <div class="ok-insp-row"><label>CTA Accent</label><input type="color" id="inspCtaBg" value="${escapeHtml(layer.ctaBg || '#0b4dff')}"></div>
         `;
+        actionGroupHtml = `
+          <div class="ok-insp-group">
+            <div class="ok-insp-group-title">Navbar CTA Action</div>
+            <div class="ok-insp-row">
+              <label for="inspCtaActionType">On Click</label>
+              <select id="inspCtaActionType" class="ok-canvas-input">
+                <option value="url" ${ctaActType === 'url' ? 'selected' : ''}>Open URL / Email</option>
+                <option value="scroll" ${ctaActType === 'scroll' ? 'selected' : ''}>Scroll to Section / Layer</option>
+                <option value="none" ${ctaActType === 'none' ? 'selected' : ''}>No Action</option>
+              </select>
+            </div>
+            ${ctaActType === 'url' ? `
+              <div class="ok-insp-row">
+                <label for="inspCtaUrl">Redirect URL</label>
+                <input type="text" id="inspCtaUrl" class="ok-canvas-input" value="${escapeHtml(layer.ctaUrl || '')}" placeholder="https://... or mailto:hello@site.com">
+              </div>
+              <div class="ok-insp-row ok-insp-check-row">
+                <label><input type="checkbox" id="inspCtaNewTab" ${layer.ctaNewTab !== false ? 'checked' : ''}> Open in new tab</label>
+              </div>
+            ` : ''}
+            ${ctaActType === 'scroll' ? `
+              <div class="ok-insp-row">
+                <label for="inspCtaTargetId">Scroll Target</label>
+                <select id="inspCtaTargetId" class="ok-canvas-input">${buildTargetOptions(layer.ctaTargetId)}</select>
+              </div>
+            ` : ''}
+          </div>
+        `;
       } else if (layer.blockType === 'card') {
+        const actType = layer.actionType || 'none';
         contentFields = `
           <div class="ok-insp-row"><label>Card Title</label><input type="text" id="inspTitle" class="ok-canvas-input" value="${escapeHtml(layer.title || '')}"></div>
           <div class="ok-insp-row"><label>Card Body</label><textarea id="inspText" class="ok-canvas-textarea" rows="3">${escapeHtml(layer.text || '')}</textarea></div>
+        `;
+        actionGroupHtml = `
+          <div class="ok-insp-group">
+            <div class="ok-insp-group-title">Card Click Action</div>
+            <div class="ok-insp-row">
+              <label for="inspActionType">On Click</label>
+              <select id="inspActionType" class="ok-canvas-input">
+                <option value="none" ${actType === 'none' ? 'selected' : ''}>No Action</option>
+                <option value="url" ${actType === 'url' ? 'selected' : ''}>Open URL / Email</option>
+                <option value="scroll" ${actType === 'scroll' ? 'selected' : ''}>Scroll to Section / Layer</option>
+              </select>
+            </div>
+            ${actType === 'url' ? `
+              <div class="ok-insp-row">
+                <label for="inspActionUrl">Redirect URL</label>
+                <input type="text" id="inspActionUrl" class="ok-canvas-input" value="${escapeHtml(layer.actionUrl || '')}" placeholder="https://... or mailto:hello@site.com">
+              </div>
+              <div class="ok-insp-row ok-insp-check-row">
+                <label><input type="checkbox" id="inspActionNewTab" ${layer.openInNewTab !== false ? 'checked' : ''}> Open in new tab</label>
+              </div>
+            ` : ''}
+            ${actType === 'scroll' ? `
+              <div class="ok-insp-row">
+                <label for="inspActionTargetId">Scroll Target</label>
+                <select id="inspActionTargetId" class="ok-canvas-input">${buildTargetOptions(layer.actionTargetId)}</select>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else if (layer.blockType === 'button') {
+        const actType = layer.actionType || 'url';
+        contentFields = `
+          <div class="ok-insp-row"><label>Button Label</label><input type="text" id="inspText" class="ok-canvas-input" value="${escapeHtml(layer.text || '')}"></div>
+        `;
+        actionGroupHtml = `
+          <div class="ok-insp-group">
+            <div class="ok-insp-group-title">Button Action &amp; Redirect</div>
+            <div class="ok-insp-row">
+              <label for="inspActionType">On Click</label>
+              <select id="inspActionType" class="ok-canvas-input">
+                <option value="url" ${actType === 'url' ? 'selected' : ''}>Open URL / Email</option>
+                <option value="scroll" ${actType === 'scroll' ? 'selected' : ''}>Scroll to Section / Layer</option>
+                <option value="none" ${actType === 'none' ? 'selected' : ''}>No Action</option>
+              </select>
+            </div>
+            ${actType === 'url' ? `
+              <div class="ok-insp-row">
+                <label for="inspActionUrl">Redirect URL</label>
+                <input type="text" id="inspActionUrl" class="ok-canvas-input" value="${escapeHtml(layer.actionUrl || '')}" placeholder="https://... or mailto:hello@site.com">
+                <div class="ok-insp-hint">Paste any website, Stripe checkout, Cal.com, Typeform, or <code>mailto:</code> link.</div>
+              </div>
+              <div class="ok-insp-row ok-insp-check-row">
+                <label><input type="checkbox" id="inspActionNewTab" ${layer.openInNewTab !== false ? 'checked' : ''}> Open in new tab</label>
+              </div>
+            ` : ''}
+            ${actType === 'scroll' ? `
+              <div class="ok-insp-row">
+                <label for="inspActionTargetId">Scroll Target</label>
+                <select id="inspActionTargetId" class="ok-canvas-input">${buildTargetOptions(layer.actionTargetId)}</select>
+                <div class="ok-insp-hint">Smooth-scrolls straight to the selected section on the page.</div>
+              </div>
+            ` : ''}
+          </div>
         `;
       } else {
         contentFields = `
@@ -1531,6 +2000,7 @@
           <div class="ok-insp-group-title">Content</div>
           ${contentFields}
         </div>
+        ${actionGroupHtml}
         <div class="ok-insp-group">
           <div class="ok-insp-group-title">Typography &amp; Colors</div>
           <div class="ok-insp-xywh">
@@ -1580,11 +2050,49 @@
       bindText('inspLinks', 'navLinks');
       bindText('inspCtaText', 'ctaText');
       bindText('inspCtaBg', 'ctaBg');
+      bindText('inspCtaUrl', 'ctaUrl');
+      bindText('inspActionUrl', 'actionUrl');
       bindText('inspTitle', 'title');
       bindText('inspText', 'text');
       bindText('inspTextColor', 'textColor');
       bindText('inspBgColor', 'bgColor');
       bindText('inspBorderColor', 'borderColor');
+      document.getElementById('inspActionType')?.addEventListener('change', (e) => {
+        pushHistory();
+        layer.actionType = e.target.value;
+        syncArtboardNodes();
+        renderInspector();
+        saveToStorage();
+      });
+      document.getElementById('inspActionTargetId')?.addEventListener('change', (e) => {
+        pushHistory();
+        layer.actionTargetId = e.target.value;
+        syncArtboardNodes();
+        saveToStorage();
+      });
+      document.getElementById('inspActionNewTab')?.addEventListener('change', (e) => {
+        layer.openInNewTab = e.target.checked;
+        syncArtboardNodes();
+        saveToStorage();
+      });
+      document.getElementById('inspCtaActionType')?.addEventListener('change', (e) => {
+        pushHistory();
+        layer.ctaActionType = e.target.value;
+        syncArtboardNodes();
+        renderInspector();
+        saveToStorage();
+      });
+      document.getElementById('inspCtaTargetId')?.addEventListener('change', (e) => {
+        pushHistory();
+        layer.ctaTargetId = e.target.value;
+        syncArtboardNodes();
+        saveToStorage();
+      });
+      document.getElementById('inspCtaNewTab')?.addEventListener('change', (e) => {
+        layer.ctaNewTab = e.target.checked;
+        syncArtboardNodes();
+        saveToStorage();
+      });
       document.getElementById('inspFontSize')?.addEventListener('input', (e) => {
         layer.fontSize = clamp(parseInt(e.target.value, 10) || 16, 10, 120);
         syncArtboardNodes();
@@ -1780,14 +2288,21 @@
       if (l.kind === 'component') {
         const filter = buildFilterCss(l);
         if (filter) style.push(`filter:${filter}`);
-        const src = `${originBase}/api/preview/${encodeURIComponent(l.compId)}`;
+        const mask = buildEdgeMaskCss(l);
+        if (mask.maskImage) {
+          style.push(`mask-image:${mask.maskImage}`, `-webkit-mask-image:${mask.maskImage}`);
+          if (mask.maskComposite) style.push(`mask-composite:${mask.maskComposite}`);
+          if (mask.webkitMaskComposite) style.push(`-webkit-mask-composite:${mask.webkitMaskComposite}`);
+        }
+        const wantTransparent = Boolean(l.transparentBg || l.completeBlend);
+        const src = `${originBase}/api/preview/${encodeURIComponent(l.compId)}${wantTransparent ? '?transparent=1' : ''}`;
         const pe = l.interactive === false ? 'none' : 'auto';
         return `    <!-- FrameVault Component: ${escapeHtml(l.compId)} (${escapeHtml(l.name)}) -->
-    <div style="${style.join(';')}">
-      <iframe src="${escapeHtml(src)}" style="width:100%;height:100%;border:0;display:block;pointer-events:${pe};" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
+    <div id="${escapeHtml(safeLayerDomId(l.id))}" style="${style.join(';')}">
+      <iframe src="${escapeHtml(src)}" style="width:100%;height:100%;border:0;display:block;background:transparent;pointer-events:${pe};" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
     </div>`;
       }
-      return `    <div style="${style.join(';')}">${renderBlockInnerHtml(l)}</div>`;
+      return `    <div id="${escapeHtml(safeLayerDomId(l.id))}" style="${style.join(';')}">${renderBlockInnerHtml(l)}</div>`;
     }).join('\n');
 
     return `<!DOCTYPE html>
@@ -1799,6 +2314,7 @@
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     html, body {
       min-height: 100vh;
       background: ${escapeHtml(state.pageBg)};
@@ -1818,11 +2334,17 @@
     .ok-cb-navbar { width:100%; height:100%; display:flex; align-items:center; justify-content:space-between; gap:16px; }
     .ok-cb-nav-brand { font-weight:700; font-size:15px; letter-spacing:-0.02em; white-space:nowrap; }
     .ok-cb-nav-links { display:flex; align-items:center; gap:24px; font-size:13.5px; opacity:0.84; }
-    .ok-cb-nav-cta { padding:8px 16px; border-radius:999px; font-size:13px; font-weight:600; color:#fff; white-space:nowrap; }
+    .ok-cb-nav-link { color:inherit; text-decoration:none; transition:opacity 0.15s ease; }
+    .ok-cb-nav-link:hover { opacity:1; text-decoration:underline; }
+    .ok-cb-nav-cta { padding:8px 16px; border-radius:999px; font-size:13px; font-weight:600; color:#fff; white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; transition:opacity 0.15s ease, transform 0.15s ease; }
+    .ok-cb-nav-cta:hover { opacity:0.92; transform:translateY(-1px); }
     .ok-cb-heading { width:100%; height:100%; line-height:1.06; letter-spacing:-0.035em; }
     .ok-cb-text { width:100%; height:100%; line-height:1.55; }
-    .ok-cb-button { width:100%; height:100%; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .ok-cb-card { width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; gap:10px; }
+    .ok-cb-button { width:100%; height:100%; display:flex; align-items:center; justify-content:center; cursor:pointer; text-decoration:none; transition:opacity 0.15s ease, transform 0.15s ease; }
+    .ok-cb-button:hover { opacity:0.92; transform:translateY(-1px); }
+    .ok-cb-card { width:100%; height:100%; display:flex; flex-direction:column; justify-content:center; gap:10px; text-decoration:none; }
+    .ok-cb-card-link { cursor:pointer; transition:transform 0.18s ease, border-color 0.18s ease; }
+    .ok-cb-card-link:hover { transform:translateY(-2px); }
     .ok-cb-card-title { font-size:18px; font-weight:650; letter-spacing:-0.02em; }
     .ok-cb-card-body { line-height:1.5; opacity:0.78; }
   </style>
@@ -1842,6 +2364,7 @@ ${nodesHtml}
       pageBg: state.pageBg,
       pageWidth: getArtboardWidth(),
       pageHeight: state.pageHeight,
+      completeBlend: state.completeBlend,
       layers: state.layers.map(l => {
         if (includeCustomParams && l.kind === 'component') {
           const comp = getComponentById(l.compId);
@@ -1934,17 +2457,33 @@ ${nodesHtml}
       `Build a responsive website matching my FrameVault Canvas design (${getArtboardWidth()}x${state.pageHeight}px, background ${state.pageBg}).`,
       '',
       'Use the framevault-ui MCP server (`get_component`) to fetch and integrate these exact store components:',
-      ...compLayers.map((l, i) =>
-        `${i + 1}. Component ID: "${l.compId}" (${l.name}, section: ${l.section}, engine: ${l.engine}) — position (${l.x}, ${l.y}), size ${l.w}x${l.h}px, z-index ${l.zIndex}, border-radius ${l.borderRadius}px, blend-mode ${l.blendMode}`
-      ),
+      ...compLayers.map((l, i) => {
+        const blendDetails = l.completeBlend
+          ? `complete-blend (transparent BG, ${l.blendMode}, feather ${l.edgeFeather || 0}% ${l.featherShape || 'auto'}, cutoff ${l.bgCutoff || 0}%)`
+          : `blend-mode ${l.blendMode}${l.transparentBg ? ', transparent BG' : ''}${l.edgeFeather ? `, feather ${l.edgeFeather}%` : ''}`;
+        return `${i + 1}. Component ID: "${l.compId}" (${l.name}, section: ${l.section}, engine: ${l.engine}) — position (${l.x}, ${l.y}), size ${l.w}x${l.h}px, z-index ${l.zIndex}, border-radius ${l.borderRadius}px, ${blendDetails}`;
+      }),
       '',
       'UI Copy & Structural Blocks:'
     ];
     blockLayers.forEach((b, i) => {
+      const describeAction = (type, url, targetId) => {
+        if (type === 'scroll' && targetId) {
+          const t = state.layers.find(x => x.id === targetId);
+          return ` -> scrolls to "${t ? t.name : targetId}"`;
+        }
+        if (type === 'url' && url) return ` -> redirects to ${url}`;
+        return '';
+      };
       if (b.blockType === 'navbar') {
-        lines.push(`${i + 1}. Navbar: Brand "${b.brandText}", Links [${b.navLinks}], CTA "${b.ctaText}" at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
+        const ctaDesc = describeAction(b.ctaActionType || 'url', b.ctaUrl, b.ctaTargetId);
+        lines.push(`${i + 1}. Navbar: Brand "${b.brandText}", Links [${b.navLinks}], CTA "${b.ctaText}"${ctaDesc} at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
       } else if (b.blockType === 'card') {
-        lines.push(`${i + 1}. Glass Card: "${b.title}" — "${b.text}" at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
+        const cardDesc = describeAction(b.actionType || 'none', b.actionUrl, b.actionTargetId);
+        lines.push(`${i + 1}. Glass Card: "${b.title}" — "${b.text}"${cardDesc} at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
+      } else if (b.blockType === 'button') {
+        const btnDesc = describeAction(b.actionType || 'url', b.actionUrl, b.actionTargetId);
+        lines.push(`${i + 1}. BUTTON: "${b.text}"${btnDesc} at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
       } else {
         lines.push(`${i + 1}. ${b.blockType.toUpperCase()}: "${b.text}" at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
       }
@@ -1980,6 +2519,10 @@ ${nodesHtml}
     document.querySelectorAll('[data-canvas-zoom]').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-canvas-zoom') === state.zoomMode);
     });
+    if (completeBlendBtn) {
+      completeBlendBtn.classList.toggle('active', state.completeBlend);
+      completeBlendBtn.setAttribute('aria-pressed', String(state.completeBlend));
+    }
     if (snapBtn) {
       snapBtn.classList.toggle('active', state.snap);
       snapBtn.setAttribute('aria-pressed', String(state.snap));
@@ -2057,7 +2600,10 @@ ${nodesHtml}
     document.getElementById('btnCanvasLoadStarterHero')?.addEventListener('click', () => loadTemplate('saas-hero', true));
     document.getElementById('btnCanvasLoadStarter3d')?.addEventListener('click', () => loadTemplate('product-3d', true));
 
-    // Snap / Undo / Redo / Fullscreen
+    // Complete Blend / Snap / Undo / Redo / Fullscreen
+    completeBlendBtn?.addEventListener('click', () => {
+      setCanvasCompleteBlend(!state.completeBlend, true);
+    });
     snapBtn?.addEventListener('click', () => {
       state.snap = !state.snap;
       syncToolbarState();
@@ -2111,10 +2657,25 @@ ${nodesHtml}
       toast('Cleared all canvas layers');
     });
 
-    // Click empty artboard deselects
+    // Click empty artboard deselects; in Interact mode handle smooth-scroll actions
     artboardEl.addEventListener('pointerdown', (e) => {
       if (e.target === artboardEl || e.target === layersHostEl) {
         selectLayer(null);
+      }
+    });
+    artboardEl.addEventListener('click', (e) => {
+      if (state.mode !== 'interact') return;
+      const scrollLink = e.target.closest('[data-fv-scroll-target]');
+      if (scrollLink) {
+        e.preventDefault();
+        const targetId = scrollLink.getAttribute('data-fv-scroll-target');
+        const targetLayer = state.layers.find(x => x.id === targetId);
+        if (targetLayer && stageViewportEl) {
+          stageViewportEl.scrollTo({
+            top: Math.max(0, Math.round(targetLayer.y * state.computedScale) - 24),
+            behavior: 'smooth'
+          });
+        }
       }
     });
 
@@ -2212,20 +2773,65 @@ ${nodesHtml}
     }
   }
 
+  let canvasBooted = false;
+  let canvasSectionVisible = false;
+
+  function setCanvasIframesPaused(paused) {
+    if (!layersHostEl) return;
+    layersHostEl.querySelectorAll('.ok-canvas-comp-iframe').forEach(ifr => {
+      if (!ifr.getAttribute('src') || !ifr.contentWindow) return;
+      try {
+        ifr.contentWindow.postMessage(
+          { type: 'ORIGINKIT_SET_PAUSED', paused: Boolean(paused) },
+          window.location.origin
+        );
+      } catch (_) {}
+    });
+  }
+
+  function ensureCanvasBooted() {
+    if (canvasBooted) return;
+    canvasBooted = true;
+    renderDirectoryCategories();
+    renderDirectoryList();
+    initEvents();
+
+    if (!loadFromStorage()) {
+      loadTemplate('saas-hero', false);
+    } else {
+      renderAll();
+    }
+  }
+
   // Expose public API so gallery cards can send components directly to Canvas
   window.FrameVaultCanvas = {
-    addComponent: (compId, opts) => addStoreComponent(compId, opts),
-    loadTemplate: (key) => loadTemplate(key, true)
+    addComponent: (compId, opts) => {
+      ensureCanvasBooted();
+      return addStoreComponent(compId, opts);
+    },
+    loadTemplate: (key) => {
+      ensureCanvasBooted();
+      return loadTemplate(key, true);
+    }
   };
 
-  // Boot Canvas
-  renderDirectoryCategories();
-  renderDirectoryList();
-  initEvents();
+  // Lazy-boot Canvas when #canvasSection nears the viewport or user clicks Canvas nav
+  const canvasSectionEl = document.getElementById('canvasSection');
+  document.getElementById('btnNavCanvas')?.addEventListener('click', ensureCanvasBooted);
 
-  if (!loadFromStorage()) {
-    loadTemplate('saas-hero', false);
+  if (canvasSectionEl && 'IntersectionObserver' in window) {
+    const bootObserver = new IntersectionObserver((entries) => {
+      const isNear = Boolean(entries[0]?.isIntersecting);
+      if (isNear && !canvasBooted) {
+        ensureCanvasBooted();
+      }
+      if (canvasBooted && isNear !== canvasSectionVisible) {
+        canvasSectionVisible = isNear;
+        setCanvasIframesPaused(!isNear);
+      }
+    }, { rootMargin: '400px 0px', threshold: 0.01 });
+    bootObserver.observe(canvasSectionEl);
   } else {
-    renderAll();
+    ensureCanvasBooted();
   }
 })();

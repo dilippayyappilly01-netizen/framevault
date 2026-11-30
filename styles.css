@@ -220,6 +220,30 @@ html.dark .ok-topbar {
   background: var(--bg-surface);
 }
 
+.ok-top-link-has-sub {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.05;
+}
+
+.ok-top-link-main {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ok-nav-beta-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+  line-height: 1;
+}
+
 .ok-topbar-actions {
   display: flex;
   align-items: center;
@@ -829,6 +853,7 @@ html.dark .ok-catbar {
   overflow: hidden;
   background: var(--bg-media);
   box-shadow: var(--border-card-inset);
+  contain: layout style;
   transition: transform 0.28s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.28s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -874,11 +899,9 @@ html.dark .ok-card:hover .ok-card-media-shell {
   font-weight: 500;
   padding: 3px 8px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.92);
   color: #09090b;
-  border: 1px solid rgba(0, 0, 0, 0.07);
+  border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
@@ -906,9 +929,7 @@ html.dark .ok-card:hover .ok-card-media-shell {
 }
 
 .ok-card-float-btn {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(0, 0, 0, 0.08);
   color: #09090b;
   font-size: 11px;
@@ -918,6 +939,21 @@ html.dark .ok-card:hover .ok-card-media-shell {
   cursor: pointer;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.ok-gallery-sentinel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 28px 16px 40px;
+}
+
+.ok-load-more-btn {
+  height: 38px;
+  padding: 0 20px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 999px;
 }
 
 .ok-card-float-btn:hover {
@@ -3021,6 +3057,11 @@ html.dark .ok-canvas-shell {
   align-items: flex-start;
 }
 
+.ok-canvas-stage-viewport.is-complete-blend {
+  background-image: none;
+  transition: background-color 0.2s ease;
+}
+
 .ok-canvas-artboard-outer {
   position: relative;
   flex-shrink: 0;
@@ -3032,6 +3073,16 @@ html.dark .ok-canvas-shell {
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.08);
   overflow: hidden;
   user-select: none;
+  transition: box-shadow 0.2s ease, border-radius 0.2s ease;
+}
+
+.ok-canvas-artboard.is-complete-blend {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ok-canvas-artboard.is-complete-blend::before {
+  display: none;
 }
 
 .ok-canvas-artboard.show-grid::before {
@@ -3253,8 +3304,49 @@ html.dark .ok-canvas-shell {
   cursor: pointer;
 }
 
-.ok-canvas-node-toolbar button:hover {
+.ok-canvas-node.is-complete-blend .ok-canvas-node-inner {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.ok-canvas-node-toolbar button:hover,
+.ok-canvas-node-toolbar button.is-active {
   background: #0b4dff;
+  color: #ffffff;
+}
+
+.ok-insp-blend-complete-btn {
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ok-insp-blend-complete-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.ok-insp-blend-complete-btn.is-active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.ok-insp-hint {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
 }
 
 .ok-canvas-dim-tag {
@@ -3345,6 +3437,33 @@ html.dark .ok-canvas-shell {
   align-items: center;
   justify-content: center;
   letter-spacing: -0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+a.ok-cb-button:hover,
+a.ok-cb-nav-cta:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+a.ok-cb-nav-link {
+  color: inherit;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+a.ok-cb-nav-link:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+a.ok-cb-nav-cta {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
 .ok-cb-card {
@@ -3354,6 +3473,16 @@ html.dark .ok-canvas-shell {
   flex-direction: column;
   justify-content: center;
   gap: 10px;
+  text-decoration: none;
+}
+
+a.ok-cb-card-link {
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+a.ok-cb-card-link:hover {
+  transform: translateY(-2px);
 }
 
 .ok-cb-card-title {

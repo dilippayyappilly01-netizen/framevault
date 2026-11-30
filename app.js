@@ -58,8 +58,26 @@
 
   // Track which components have been customized by the user
   const customizedSet = new Set();
-  // Active WebGL card tracking to prevent exceeding browser WebGL context limits on scroll
+  // Active iframe tracking to prevent exceeding browser WebGL context limits & keep RAM flat on scroll
   const activeWebGLIds = [];
+  const activeNonWebGLIds = [];
+  const MAX_ACTIVE_WEBGL_IFRAMES = 6;
+  const MAX_ACTIVE_OTHER_IFRAMES = 12;
+  const GALLERY_BATCH_SIZE = 18;
+  let sidebarDirectoryDirty = true;
+  let cachedStageW = 0;
+  let cachedStageH = 0;
+  let lastSyncedAccessKey = '';
+
+  function indexComponentSearchHay(list) {
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c._searchHay) {
+        c._searchHay = `${c.name} ${c.displayTitle} ${c.section} ${c.engine}`.toLowerCase();
+      }
+    }
+  }
+  indexComponentSearchHay(components);
   // All-Access Pricing / Paid Export State
   let accessState = {
     unlocked: false,
@@ -467,6 +485,57 @@
     }
   }
 
+  function updateModifiedCountBadge() {
+    sidebarDirectoryDirty = true;
+    if (modifiedCountEl) {
+      modifiedCountEl.textContent = String(customizedSet.size);
+    }
+  }
+
+  function renderSidebarDirectory(force = false) {
+    if (!sidebarSectionsEl) return;
+    if (!force && !sidebarDirectoryDirty) return;
+    sidebarDirectoryDirty = false;
+    const totalCount = components.length;
+    let sideHtml = `
+      <button class="ok-sidebar-item ${activeSection === 'all' ? 'active' : ''}" data-sec="all">
+        <span>All Components</span>
+        <span class="ok-nav-count">${totalCount}</span>
+      </button>
+    `;
+    const bySec = new Map();
+    for (let i = 0; i < components.length; i++) {
+      const c = components[i];
+      let arr = bySec.get(c.section);
+      if (!arr) {
+        arr = [];
+        bySec.set(c.section, arr);
+      }
+      arr.push(c);
+    }
+    for (const sec of sections) {
+      const isSecActive = activeSection === sec.id;
+      const secComps = bySec.get(sec.id) || [];
+      sideHtml += `
+        <div class="ok-sidebar-sec-wrap">
+          <button class="ok-sidebar-item ${isSecActive ? 'active' : ''}" data-sec="${sec.id}">
+            <span>${escapeHtml(formatSectionLabel(sec.name))}</span>
+            <span class="ok-nav-count">${sec.count}</span>
+          </button>
+          <div class="ok-sidebar-sublist">
+            ${secComps.map(c => `
+              <button class="ok-sidebar-subitem ${customizedSet.has(c.id) ? 'modified' : ''}" data-comp-id="${c.id}">
+                <span>${escapeHtml(c.name)}</span>
+                <span>${c.engine.split(' ')[0]}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+    sidebarSectionsEl.innerHTML = sideHtml;
+  }
+
   function renderNavigation() {
     syncDynamicCatalogStats();
     const totalCount = components.length;
@@ -484,14 +553,6 @@
         `;
       }
       navSectionsEl.innerHTML = pillsHtml;
-
-      navSectionsEl.querySelectorAll('.ok-nav-pill').forEach(btn => {
-        btn.addEventListener('click', () => {
-          activeSection = btn.getAttribute('data-sec');
-          renderNavigation();
-          renderGallery();
-        });
-      });
     }
 
     // Sync Topbar quick-nav links
@@ -501,52 +562,9 @@
     const homeTopBtn = document.getElementById('btnHomeTop');
     if (homeTopBtn) homeTopBtn.classList.toggle('active', activeSection === 'all');
 
-    // Directory Drawer tree matching designs/ folders
-    if (sidebarSectionsEl) {
-      let sideHtml = `
-        <button class="ok-sidebar-item ${activeSection === 'all' ? 'active' : ''}" data-sec="all">
-          <span>All Components</span>
-          <span class="ok-nav-count">${totalCount}</span>
-        </button>
-      `;
-      for (const sec of sections) {
-        const isSecActive = activeSection === sec.id;
-        const secComps = components.filter(c => c.section === sec.id);
-        sideHtml += `
-          <div class="ok-sidebar-sec-wrap">
-            <button class="ok-sidebar-item ${isSecActive ? 'active' : ''}" data-sec="${sec.id}">
-              <span>${escapeHtml(formatSectionLabel(sec.name))}</span>
-              <span class="ok-nav-count">${sec.count}</span>
-            </button>
-            <div class="ok-sidebar-sublist">
-              ${secComps.map(c => `
-                <button class="ok-sidebar-subitem ${customizedSet.has(c.id) ? 'modified' : ''}" data-comp-id="${c.id}">
-                  <span>${escapeHtml(c.name)}</span>
-                  <span>${c.engine.split(' ')[0]}</span>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }
-      sidebarSectionsEl.innerHTML = sideHtml;
-
-      sidebarSectionsEl.querySelectorAll('.ok-sidebar-item').forEach(btn => {
-        btn.addEventListener('click', () => {
-          activeSection = btn.getAttribute('data-sec');
-          renderNavigation();
-          renderGallery();
-          document.getElementById('directoryBackdrop')?.classList.remove('open');
-        });
-      });
-
-      sidebarSectionsEl.querySelectorAll('.ok-sidebar-subitem').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const cId = btn.getAttribute('data-comp-id');
-          document.getElementById('directoryBackdrop')?.classList.remove('open');
-          openStudio(cId);
-        });
-      });
+    sidebarDirectoryDirty = true;
+    if (document.getElementById('directoryBackdrop')?.classList.contains('open')) {
+      renderSidebarDirectory(true);
     }
 
     if (modifiedCountEl) {
@@ -562,9 +580,8 @@
     if (activeEngine !== 'ALL' && comp.engine !== activeEngine) return false;
     if (showOnlyModified && !customizedSet.has(comp.id)) return false;
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const hay = `${comp.name} ${comp.displayTitle} ${comp.section} ${comp.engine}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      const hay = comp._searchHay || `${comp.name} ${comp.displayTitle} ${comp.section} ${comp.engine}`.toLowerCase();
+      if (!hay.includes(searchQuery)) return false;
     }
     return true;
   }
@@ -663,37 +680,136 @@
     `;
   }
 
-  function renderGallery() {
-    let html = '';
-    const sectionsToRender = activeSection === 'all'
-      ? sections
-      : sections.filter(s => s.id === activeSection);
+  let galleryPlan = []; // [{ sec, comps }]
+  let galleryPlanSecIdx = 0;
+  let galleryPlanCompIdx = 0;
+  let galleryRemainingCount = 0;
+  let gallerySentinelObserver = null;
+  let galleryDelegationBound = false;
 
-    let totalRendered = 0;
+  function disconnectGallerySentinel() {
+    if (gallerySentinelObserver) {
+      gallerySentinelObserver.disconnect();
+      gallerySentinelObserver = null;
+    }
+    const oldSentinel = mainSectionsContainer?.querySelector('.ok-gallery-sentinel');
+    if (oldSentinel) oldSentinel.remove();
+  }
 
-    for (const sec of sectionsToRender) {
-      const secComps = components.filter(c => c.section === sec.id && filterComponent(c));
-      if (secComps.length === 0) continue;
-      totalRendered += secComps.length;
+  function appendNextGalleryBatch() {
+    if (!mainSectionsContainer) return;
+    disconnectGallerySentinel();
 
-      html += `
-        <section class="ok-section-block" id="section-${sec.id}">
+    let added = 0;
+    const newIframes = [];
+
+    while (galleryPlanSecIdx < galleryPlan.length && added < GALLERY_BATCH_SIZE) {
+      const item = galleryPlan[galleryPlanSecIdx];
+      const { sec, comps } = item;
+      let secEl = document.getElementById(`section-${sec.id}`);
+      if (!secEl) {
+        const wrapper = document.createElement('section');
+        wrapper.className = 'ok-section-block';
+        wrapper.id = `section-${sec.id}`;
+        wrapper.innerHTML = `
           <div class="ok-section-header">
             <div class="ok-section-title-wrap">
               <h2 class="ok-section-title">${escapeHtml(formatSectionLabel(sec.name))}</h2>
               <span class="ok-section-folder-tag">designs/${escapeHtml(sec.id)}</span>
             </div>
-            <span class="ok-section-count">${secComps.length} components</span>
+            <span class="ok-section-count">${comps.length} components</span>
           </div>
-          <div class="ok-grid cols-${gridCols}">
-            ${secComps.map(c => createComponentCardHtml(c)).join('')}
-          </div>
-        </section>
-      `;
+          <div class="ok-grid cols-${gridCols}"></div>
+        `;
+        mainSectionsContainer.appendChild(wrapper);
+        secEl = wrapper;
+      }
+
+      const gridEl = secEl.querySelector('.ok-grid');
+      const take = Math.min(GALLERY_BATCH_SIZE - added, comps.length - galleryPlanCompIdx);
+      const slice = comps.slice(galleryPlanCompIdx, galleryPlanCompIdx + take);
+      if (slice.length > 0 && gridEl) {
+        const htmlChunk = slice.map(c => createComponentCardHtml(c)).join('');
+        gridEl.insertAdjacentHTML('beforeend', htmlChunk);
+        const startIdx = gridEl.children.length - slice.length;
+        for (let i = Math.max(0, startIdx); i < gridEl.children.length; i++) {
+          const ifr = gridEl.children[i].querySelector('.ok-card-iframe');
+          if (ifr) newIframes.push(ifr);
+        }
+      }
+
+      galleryPlanCompIdx += take;
+      added += take;
+      galleryRemainingCount = Math.max(0, galleryRemainingCount - take);
+
+      if (galleryPlanCompIdx >= comps.length) {
+        galleryPlanSecIdx++;
+        galleryPlanCompIdx = 0;
+      }
     }
 
-    if (totalRendered === 0) {
-      html = `
+    // Measure stage dimensions once if not cached, then apply to newly appended iframes
+    if (!cachedStageW || !cachedStageH) {
+      measureCardStageDimensions();
+    }
+    if (cachedStageW && cachedStageH) {
+      for (let i = 0; i < newIframes.length; i++) {
+        applyIframeDimensions(newIframes[i], cachedStageW, cachedStageH);
+      }
+    }
+
+    if (cardObserver) {
+      for (let i = 0; i < newIframes.length; i++) {
+        cardObserver.observe(newIframes[i]);
+      }
+    }
+
+    // Add progressive auto-load sentinel if more components remain
+    if (galleryRemainingCount > 0) {
+      const sentinel = document.createElement('div');
+      sentinel.className = 'ok-gallery-sentinel';
+      sentinel.innerHTML = `<button type="button" class="ok-btn-secondary ok-load-more-btn">Load more components (${galleryRemainingCount} remaining)</button>`;
+      mainSectionsContainer.appendChild(sentinel);
+
+      if ('IntersectionObserver' in window) {
+        gallerySentinelObserver = new IntersectionObserver((entries) => {
+          if (entries[0]?.isIntersecting) {
+            appendNextGalleryBatch();
+          }
+        }, { rootMargin: '600px 0px' });
+        gallerySentinelObserver.observe(sentinel);
+      }
+    }
+  }
+
+  function renderGallery() {
+    disconnectGallerySentinel();
+    const sectionsToRender = activeSection === 'all'
+      ? sections
+      : sections.filter(s => s.id === activeSection);
+
+    galleryPlan = [];
+    galleryPlanSecIdx = 0;
+    galleryPlanCompIdx = 0;
+    let totalMatched = 0;
+
+    for (const sec of sectionsToRender) {
+      const secComps = components.filter(c => c.section === sec.id && filterComponent(c));
+      if (secComps.length === 0) continue;
+      totalMatched += secComps.length;
+      galleryPlan.push({ sec, comps: secComps });
+    }
+
+    galleryRemainingCount = totalMatched;
+    cachedStageW = 0;
+    cachedStageH = 0;
+
+    if (totalMatched === 0) {
+      if (cardObserver) cardObserver.disconnect();
+      visibleCardIds.clear();
+      activeWebGLIds.length = 0;
+      activeNonWebGLIds.length = 0;
+      mainSectionsContainer.innerHTML = `
         <div class="ok-hero" style="justify-content:center;text-align:center;padding:64px 24px;">
           <div class="ok-hero-text" style="align-items:center;">
             <h2 class="ok-hero-title" style="font-size:28px;">No matching components</h2>
@@ -701,11 +817,13 @@
           </div>
         </div>
       `;
+      return;
     }
 
-    mainSectionsContainer.innerHTML = html;
+    mainSectionsContainer.innerHTML = '';
     bindGalleryCardEvents();
     setupInteractiveCardObserver();
+    appendNextGalleryBatch();
   }
 
   function applyIframeDimensions(iframeEl, w, h) {
@@ -720,174 +838,142 @@
     iframeEl.style.transform = `scale(${scale})`;
   }
 
-  function scaleCardIframe(stageInner, iframeEl) {
-    if (!stageInner || !iframeEl) return;
-    const rect = stageInner.getBoundingClientRect();
-    applyIframeDimensions(iframeEl, rect.width, rect.height);
+  function measureCardStageDimensions() {
+    const firstStage = mainSectionsContainer?.querySelector('.ok-card-stage-inner');
+    if (!firstStage) return false;
+    const rect = firstStage.getBoundingClientRect();
+    if (!rect.width) return false;
+    cachedStageW = rect.width;
+    cachedStageH = rect.height;
+    return true;
   }
 
-  // Batch layout reads: measure once per grid instead of 50 forced synchronous reflows
+  function scaleCardIframe(stageInner, iframeEl) {
+    if (!iframeEl) return;
+    if (cachedStageW && cachedStageH) {
+      applyIframeDimensions(iframeEl, cachedStageW, cachedStageH);
+      return;
+    }
+    if (!stageInner) return;
+    const rect = stageInner.getBoundingClientRect();
+    if (rect.width) {
+      cachedStageW = rect.width;
+      cachedStageH = rect.height;
+      applyIframeDimensions(iframeEl, rect.width, rect.height);
+    }
+  }
+
+  // Batch layout reads: measure once instead of forced synchronous reflows per card
   function scaleAllCardIframes() {
-    mainSectionsContainer.querySelectorAll('.ok-grid').forEach(grid => {
-      const firstStage = grid.querySelector('.ok-card-stage-inner');
-      if (!firstStage) return;
-      const rect = firstStage.getBoundingClientRect();
-      if (!rect.width) return;
-      grid.querySelectorAll('.ok-card-iframe').forEach(ifr => {
-        applyIframeDimensions(ifr, rect.width, rect.height);
-      });
+    cachedStageW = 0;
+    cachedStageH = 0;
+    if (!measureCardStageDimensions()) return;
+    mainSectionsContainer.querySelectorAll('.ok-card-iframe').forEach(ifr => {
+      applyIframeDimensions(ifr, cachedStageW, cachedStageH);
     });
   }
 
   function bindGalleryCardEvents() {
-    scaleAllCardIframes();
+    if (galleryDelegationBound || !mainSectionsContainer) return;
+    galleryDelegationBound = true;
 
-    mainSectionsContainer.querySelectorAll('.ok-card').forEach(cardEl => {
+    mainSectionsContainer.addEventListener('click', (e) => {
+      const loadMoreBtn = e.target.closest('.ok-load-more-btn');
+      if (loadMoreBtn) {
+        appendNextGalleryBatch();
+        return;
+      }
+
+      const cardEl = e.target.closest('.ok-card');
+      if (!cardEl) return;
       const compId = cardEl.getAttribute('data-id');
       const comp = compMap.get(compId);
       if (!comp) return;
 
-      const iframeEl = cardEl.querySelector('.ok-card-iframe');
-
-      // Reset card button
-      const resetBtn = cardEl.querySelector('.btn-reset-card');
-      if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-          resetComponentToDefault(comp);
-          if (iframeEl && iframeEl.getAttribute('src')) {
-            mountPreviewIframe(iframeEl, comp, false);
-          }
-          updateGridCardVisuals(comp);
-          renderNavigation();
-          showToast(`Reset ${comp.name} to defaults`);
-        });
+      if (e.target.closest('.btn-reset-card')) {
+        resetComponentToDefault(comp);
+        const iframeEl = cardEl.querySelector('.ok-card-iframe');
+        if (iframeEl && iframeEl.getAttribute('src')) {
+          mountPreviewIframe(iframeEl, comp, false);
+        }
+        updateGridCardVisuals(comp);
+        updateModifiedCountBadge();
+        showToast(`Reset ${comp.name} to defaults`);
+        return;
       }
-
-      // Quick-Edit Speed Slider
-      const speedSlider = cardEl.querySelector('.qe-speed-slider');
-      if (speedSlider) {
-        speedSlider.addEventListener('input', async (e) => {
-          const val = parseFloat(e.target.value);
-          await ensureComponentParams(comp);
-          if (!comp.controlParameterSet) return;
-          comp.controlParameterSet.speeds.animationSpeed.value = val;
-          customizedSet.add(comp.id);
-          updateGridCardVisuals(comp);
-          renderNavigation();
-        });
+      if (e.target.closest('.btn-open-studio')) {
+        openStudio(comp.id);
+        return;
       }
-
-      // Quick-Edit Scale Slider
-      const scaleSlider = cardEl.querySelector('.qe-scale-slider');
-      if (scaleSlider) {
-        scaleSlider.addEventListener('input', async (e) => {
-          const val = parseFloat(e.target.value);
-          await ensureComponentParams(comp);
-          if (!comp.controlParameterSet) return;
-          comp.controlParameterSet.effects.scale.value = val;
-          customizedSet.add(comp.id);
-          updateGridCardVisuals(comp);
-          renderNavigation();
-        });
+      if (e.target.closest('.btn-add-to-canvas')) {
+        if (window.FrameVaultCanvas && typeof window.FrameVaultCanvas.addComponent === 'function') {
+          window.FrameVaultCanvas.addComponent(comp.id, { scrollToCanvas: true });
+        } else {
+          document.getElementById('canvasSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
       }
-
-      // Quick-Edit Hue Slider
-      const hueSlider = cardEl.querySelector('.qe-hue-slider');
-      if (hueSlider) {
-        hueSlider.addEventListener('input', async (e) => {
-          const val = parseInt(e.target.value, 10);
-          await ensureComponentParams(comp);
-          if (!comp.controlParameterSet) return;
-          comp.controlParameterSet.colours.hueRotate.value = val;
-          customizedSet.add(comp.id);
-          updateGridCardVisuals(comp);
-          renderNavigation();
-        });
-      }
-
-      // Quick-Edit BG Color Picker
-      const bgColor = cardEl.querySelector('.qe-bg-color');
-      if (bgColor) {
-        bgColor.addEventListener('input', async (e) => {
-          const val = e.target.value;
-          await ensureComponentParams(comp);
-          if (!comp.controlParameterSet) return;
-          comp.controlParameterSet.colours.backgroundColor.value = val;
-          customizedSet.add(comp.id);
-          updateGridCardVisuals(comp);
-          renderNavigation();
-        });
-      }
-
-      // Quick-Edit Glow Slider
-      const glowSlider = cardEl.querySelector('.qe-glow-slider');
-      if (glowSlider) {
-        glowSlider.addEventListener('input', async (e) => {
-          const val = parseInt(e.target.value, 10);
-          await ensureComponentParams(comp);
-          if (!comp.controlParameterSet) return;
-          comp.controlParameterSet.effects.glowIntensity.value = val;
-          customizedSet.add(comp.id);
-          updateGridCardVisuals(comp);
-          renderNavigation();
-        });
-      }
-
-      // Open Studio Button
-      const studioBtn = cardEl.querySelector('.btn-open-studio');
-      if (studioBtn) {
-        studioBtn.addEventListener('click', () => openStudio(comp.id));
-      }
-
-      // Add to Website Canvas Button
-      const addCanvasBtn = cardEl.querySelector('.btn-add-to-canvas');
-      if (addCanvasBtn) {
-        addCanvasBtn.addEventListener('click', () => {
-          if (window.FrameVaultCanvas && typeof window.FrameVaultCanvas.addComponent === 'function') {
-            window.FrameVaultCanvas.addComponent(comp.id, { scrollToCanvas: true });
-          } else {
-            document.getElementById('canvasSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
-        });
-      }
-
-      // Quick Inline Sliders Toggle Button (prefetch params on expand)
-      const tuneBtn = cardEl.querySelector('.btn-toggle-tune');
+      const tuneBtn = e.target.closest('.btn-toggle-tune');
       if (tuneBtn) {
-        tuneBtn.addEventListener('click', () => {
-          const open = cardEl.classList.toggle('is-tuned');
-          tuneBtn.classList.toggle('active', open);
-          if (open) ensureComponentParams(comp);
-        });
+        const open = cardEl.classList.toggle('is-tuned');
+        tuneBtn.classList.toggle('active', open);
+        if (open) ensureComponentParams(comp);
+        return;
       }
+      if (e.target.closest('.btn-open-images')) {
+        openStudio(comp.id, 'images');
+        return;
+      }
+      if (e.target.closest('.btn-download-card')) {
+        exportComponentHtml(comp, 'html');
+        return;
+      }
+      if (e.target.closest('.btn-download-tsx')) {
+        exportComponentHtml(comp, 'tsx');
+        return;
+      }
+      if (e.target.closest('.btn-copy-framer')) {
+        copyComponentHtml(comp, 'framer');
+        return;
+      }
+      if (e.target.closest('.btn-card-ai-prompt')) {
+        openAiPromptModal(comp);
+        return;
+      }
+      if (e.target.closest('.btn-open-figma')) {
+        openFigmaModal(comp);
+      }
+    });
 
-      // Open Carousel Images Replacement Tab Button
-      const imagesBtn = cardEl.querySelector('.btn-open-images');
-      if (imagesBtn) {
-        imagesBtn.addEventListener('click', () => openStudio(comp.id, 'images'));
-      }
+    mainSectionsContainer.addEventListener('input', async (e) => {
+      const target = e.target;
+      if (!target || target.tagName !== 'INPUT') return;
+      const cardEl = target.closest('.ok-card');
+      if (!cardEl) return;
+      const compId = cardEl.getAttribute('data-id');
+      const comp = compMap.get(compId);
+      if (!comp) return;
 
-      // Download Component HTML / React TSX Buttons (gated by All-Access pass)
-      const downloadBtn = cardEl.querySelector('.btn-download-card');
-      if (downloadBtn) {
-        downloadBtn.addEventListener('click', () => exportComponentHtml(comp, 'html'));
-      }
-      const downloadTsxBtn = cardEl.querySelector('.btn-download-tsx');
-      if (downloadTsxBtn) {
-        downloadTsxBtn.addEventListener('click', () => exportComponentHtml(comp, 'tsx'));
-      }
-      const framerBtn = cardEl.querySelector('.btn-copy-framer');
-      if (framerBtn) {
-        framerBtn.addEventListener('click', () => copyComponentHtml(comp, 'framer'));
-      }
-      const aiPromptCardBtn = cardEl.querySelector('.btn-card-ai-prompt');
-      if (aiPromptCardBtn) {
-        aiPromptCardBtn.addEventListener('click', () => openAiPromptModal(comp));
-      }
-      const figmaBtn = cardEl.querySelector('.btn-open-figma');
-      if (figmaBtn) {
-        figmaBtn.addEventListener('click', () => openFigmaModal(comp));
-      }
+      const isSpeed = target.classList.contains('qe-speed-slider');
+      const isScale = target.classList.contains('qe-scale-slider');
+      const isHue = target.classList.contains('qe-hue-slider');
+      const isBg = target.classList.contains('qe-bg-color');
+      const isGlow = target.classList.contains('qe-glow-slider');
+      if (!isSpeed && !isScale && !isHue && !isBg && !isGlow) return;
+
+      const rawVal = target.value;
+      await ensureComponentParams(comp);
+      if (!comp.controlParameterSet) return;
+
+      if (isSpeed) comp.controlParameterSet.speeds.animationSpeed.value = parseFloat(rawVal);
+      else if (isScale) comp.controlParameterSet.effects.scale.value = parseFloat(rawVal);
+      else if (isHue) comp.controlParameterSet.colours.hueRotate.value = parseInt(rawVal, 10);
+      else if (isBg) comp.controlParameterSet.colours.backgroundColor.value = rawVal;
+      else if (isGlow) comp.controlParameterSet.effects.glowIntensity.value = parseInt(rawVal, 10);
+
+      customizedSet.add(comp.id);
+      updateGridCardVisuals(comp);
+      updateModifiedCountBadge();
     });
   }
 
@@ -897,6 +983,18 @@
     if (cardObserver) cardObserver.disconnect();
     visibleCardIds.clear();
     activeWebGLIds.length = 0;
+    activeNonWebGLIds.length = 0;
+
+    const evictFromPool = (pool, cap, compId) => {
+      while (pool.length >= cap) {
+        const evictIdx = pool.findIndex(id => !visibleCardIds.has(id) && id !== compId);
+        const victimIdx = evictIdx !== -1 ? evictIdx : 0;
+        const victimId = pool.splice(victimIdx, 1)[0];
+        const victimEl = mainSectionsContainer.querySelector(`.ok-card-iframe[data-comp-id="${victimId}"]`);
+        if (victimEl) victimEl.removeAttribute('src');
+      }
+      pool.push(compId);
+    };
 
     const mountInteractiveCard = (iframeEl) => {
       if (!iframeEl) return;
@@ -913,14 +1011,9 @@
 
       const isWebGL = comp.engine.indexOf('WEBGL') !== -1;
       if (isWebGL) {
-        while (activeWebGLIds.length >= 6) {
-          const evictIdx = activeWebGLIds.findIndex(id => !visibleCardIds.has(id) && id !== compId);
-          const victimIdx = evictIdx !== -1 ? evictIdx : 0;
-          const victimId = activeWebGLIds.splice(victimIdx, 1)[0];
-          const victimEl = mainSectionsContainer.querySelector(`.ok-card-iframe[data-comp-id="${victimId}"]`);
-          if (victimEl) victimEl.removeAttribute('src');
-        }
-        activeWebGLIds.push(compId);
+        evictFromPool(activeWebGLIds, MAX_ACTIVE_WEBGL_IFRAMES, compId);
+      } else {
+        evictFromPool(activeNonWebGLIds, MAX_ACTIVE_OTHER_IFRAMES, compId);
       }
 
       mountPreviewIframe(iframeEl, comp, customizedSet.has(comp.id));
@@ -938,11 +1031,7 @@
           setIframePaused(ifr, true);
         }
       });
-    }, { rootMargin: '120px 0px', threshold: 0.01 });
-
-    document.querySelectorAll('.ok-card-iframe').forEach((ifr) => {
-      cardObserver.observe(ifr);
-    });
+    }, { rootMargin: '80px 0px', threshold: 0.01 });
   }
 
   // ========================================================================
@@ -1910,11 +1999,49 @@
     document.getElementById('brandHomeBtn')?.addEventListener('click', goHome);
     document.getElementById('studioHomeBtn')?.addEventListener('click', goHome);
 
-    // Search input
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        searchQuery = e.target.value.trim();
+    // Delegated Navigation Pills & Directory Drawer
+    if (navSectionsEl) {
+      navSectionsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.ok-nav-pill');
+        if (!btn) return;
+        activeSection = btn.getAttribute('data-sec');
+        renderNavigation();
         renderGallery();
+      });
+    }
+
+    if (sidebarSectionsEl) {
+      sidebarSectionsEl.addEventListener('click', (e) => {
+        const subBtn = e.target.closest('.ok-sidebar-subitem');
+        if (subBtn) {
+          const cId = subBtn.getAttribute('data-comp-id');
+          document.getElementById('directoryBackdrop')?.classList.remove('open');
+          openStudio(cId);
+          return;
+        }
+        const secBtn = e.target.closest('.ok-sidebar-item');
+        if (secBtn) {
+          activeSection = secBtn.getAttribute('data-sec');
+          renderNavigation();
+          renderGallery();
+          document.getElementById('directoryBackdrop')?.classList.remove('open');
+        }
+      });
+    }
+
+    // Search input (debounced for instant typing)
+    if (searchInput) {
+      let searchTimer = null;
+      searchInput.addEventListener('input', (e) => {
+        const nextQuery = e.target.value.trim().toLowerCase();
+        if (nextQuery === searchQuery) return;
+        searchQuery = nextQuery;
+        clearTimeout(searchTimer);
+        if (!searchQuery) {
+          renderGallery();
+        } else {
+          searchTimer = setTimeout(() => renderGallery(), 120);
+        }
       });
     }
 
@@ -2260,6 +2387,7 @@
     // Slide-Over Component Index Directory Drawer
     const dirBackdrop = document.getElementById('directoryBackdrop');
     document.getElementById('btnToggleDirectory')?.addEventListener('click', () => {
+      renderSidebarDirectory();
       dirBackdrop?.classList.add('open');
     });
     document.getElementById('btnCloseDirectory')?.addEventListener('click', () => {
@@ -2277,9 +2405,16 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let w = 0;
     let h = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    const ribbons = [
+      { amp: 44, freq: 0.0026, speed: 0.42, phase: 0.0, yRatio: 0.42, color: 'rgba(11, 77, 255, 0.20)', grad: null },
+      { amp: 56, freq: 0.0021, speed: 0.31, phase: 1.4, yRatio: 0.52, color: 'rgba(99, 102, 241, 0.16)', grad: null },
+      { amp: 38, freq: 0.0032, speed: 0.50, phase: 2.8, yRatio: 0.46, color: 'rgba(56, 189, 248, 0.14)', grad: null }
+    ];
 
     function resizeHero() {
       w = window.innerWidth || 1200;
@@ -2287,35 +2422,30 @@
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener('resize', resizeHero);
-    resizeHero();
-
-    const ribbons = [
-      { amp: 44, freq: 0.0026, speed: 0.42, phase: 0.0, yRatio: 0.42, color: 'rgba(11, 77, 255, 0.20)' },
-      { amp: 56, freq: 0.0021, speed: 0.31, phase: 1.4, yRatio: 0.52, color: 'rgba(99, 102, 241, 0.16)' },
-      { amp: 38, freq: 0.0032, speed: 0.50, phase: 2.8, yRatio: 0.46, color: 'rgba(56, 189, 248, 0.14)' }
-    ];
-
-    let heroVisible = true;
-    let heroRaf = 0;
-
-    function drawWave(now) {
-      heroRaf = 0;
-      if (!heroVisible || document.hidden || studioCompId) return;
-      const t = (now || 0) * 0.001;
-      ctx.clearRect(0, 0, w, h);
-
+      // Cache gradients once per resize instead of allocating 3 per frame
       for (let r = 0; r < ribbons.length; r++) {
         const rb = ribbons[r];
         const grad = ctx.createLinearGradient(0, 0, w, h);
         grad.addColorStop(0, rb.color);
         grad.addColorStop(0.5, 'rgba(99, 128, 255, 0.12)');
         grad.addColorStop(1, 'rgba(11, 77, 255, 0.03)');
+        rb.grad = grad;
+      }
+    }
+    window.addEventListener('resize', resizeHero, { passive: true });
+    resizeHero();
 
+    let heroVisible = true;
+    let heroRaf = 0;
+    let lastDrawTime = 0;
+
+    function renderFrame(t) {
+      ctx.clearRect(0, 0, w, h);
+      for (let r = 0; r < ribbons.length; r++) {
+        const rb = ribbons[r];
         ctx.beginPath();
         ctx.moveTo(0, h);
-        for (let x = 0; x <= w; x += 28) {
+        for (let x = 0; x <= w; x += 36) {
           const y = h * rb.yRatio
             + Math.sin(x * rb.freq + t * rb.speed + rb.phase) * rb.amp
             + Math.cos(x * rb.freq * 1.7 - t * 0.28 + r) * (rb.amp * 0.45);
@@ -2324,8 +2454,22 @@
         ctx.lineTo(w, 0);
         ctx.lineTo(0, 0);
         ctx.closePath();
-        ctx.fillStyle = grad;
+        ctx.fillStyle = rb.grad;
         ctx.fill();
+      }
+    }
+
+    if (reducedMotion) {
+      renderFrame(0);
+      return;
+    }
+
+    function drawWave(now) {
+      heroRaf = 0;
+      if (!heroVisible || document.hidden || studioCompId) return;
+      if (now - lastDrawTime >= 32) {
+        lastDrawTime = now;
+        renderFrame((now || 0) * 0.001);
       }
       heroRaf = requestAnimationFrame(drawWave);
     }
@@ -2359,6 +2503,7 @@
       if (Array.isArray(data.sections) && Array.isArray(data.components)) {
         sections = data.sections;
         components = data.components;
+        indexComponentSearchHay(components);
         compMap = new Map(components.map(c => [c.id, c]));
         accessState.unlocked = Boolean(data.unlocked);
         renderNavigation();
@@ -2553,51 +2698,55 @@
       resendBtn.style.display = accessState.emailConfigured ? 'block' : 'none';
     }
 
-    document.querySelectorAll('.btn-download-card').forEach(btn => {
-      setLockedButtonLabel(
-        btn,
-        'HTML',
-        unlocked,
-        'Download standalone .html',
-        `Locked — Pay ${priceLabel} to download standalone .html`
-      );
-    });
-    document.querySelectorAll('.btn-download-tsx').forEach(btn => {
-      setLockedButtonLabel(
-        btn,
-        'TSX',
-        unlocked,
-        'Download React TypeScript .tsx',
-        `Locked — Pay ${priceLabel} to download React TypeScript .tsx`
-      );
-    });
-    document.querySelectorAll('.btn-copy-framer').forEach(btn => {
-      setLockedButtonLabel(
-        btn,
-        'Framer',
-        unlocked,
-        'Copy Framer Code Component (.tsx)',
-        `Locked — Pay ${priceLabel} to copy Framer Code Component`
-      );
-    });
-    document.querySelectorAll('.btn-card-ai-prompt').forEach(btn => {
-      setLockedButtonLabel(
-        btn,
-        'AI Prompt',
-        unlocked,
-        'Open AI Remix Prompt (framevault-ui MCP)',
-        `Locked — Pay ${priceLabel} to unlock AI Remix Prompt`
-      );
-    });
-    document.querySelectorAll('.btn-open-figma').forEach(btn => {
-      setLockedButtonLabel(
-        btn,
-        'Figma',
-        unlocked,
-        'Edit in Figma (copy editable SVG or design tokens)',
-        `Locked — Pay ${priceLabel} to edit in Figma`
-      );
-    });
+    const accessKey = `${unlocked}:${priceLabel}`;
+    if (accessKey !== lastSyncedAccessKey) {
+      lastSyncedAccessKey = accessKey;
+      document.querySelectorAll('.btn-download-card').forEach(btn => {
+        setLockedButtonLabel(
+          btn,
+          'HTML',
+          unlocked,
+          'Download standalone .html',
+          `Locked — Pay ${priceLabel} to download standalone .html`
+        );
+      });
+      document.querySelectorAll('.btn-download-tsx').forEach(btn => {
+        setLockedButtonLabel(
+          btn,
+          'TSX',
+          unlocked,
+          'Download React TypeScript .tsx',
+          `Locked — Pay ${priceLabel} to download React TypeScript .tsx`
+        );
+      });
+      document.querySelectorAll('.btn-copy-framer').forEach(btn => {
+        setLockedButtonLabel(
+          btn,
+          'Framer',
+          unlocked,
+          'Copy Framer Code Component (.tsx)',
+          `Locked — Pay ${priceLabel} to copy Framer Code Component`
+        );
+      });
+      document.querySelectorAll('.btn-card-ai-prompt').forEach(btn => {
+        setLockedButtonLabel(
+          btn,
+          'AI Prompt',
+          unlocked,
+          'Open AI Remix Prompt (framevault-ui MCP)',
+          `Locked — Pay ${priceLabel} to unlock AI Remix Prompt`
+        );
+      });
+      document.querySelectorAll('.btn-open-figma').forEach(btn => {
+        setLockedButtonLabel(
+          btn,
+          'Figma',
+          unlocked,
+          'Edit in Figma (copy editable SVG or design tokens)',
+          `Locked — Pay ${priceLabel} to edit in Figma`
+        );
+      });
+    }
 
     syncSectionPromptPreview();
     if (typeof refreshMcpInfo === 'function' && mcpInfoCache && Boolean(mcpInfoCache.locked) === unlocked) {

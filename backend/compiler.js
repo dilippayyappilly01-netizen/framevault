@@ -20,11 +20,26 @@ function makeCompressedAsset(rawStringOrBuf) {
     ? rawStringOrBuf
     : Buffer.from(String(rawStringOrBuf), 'utf8');
   const etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"';
-  const br = zlib.brotliCompressSync(raw, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 }
-  });
-  const gzip = zlib.gzipSync(raw, { level: 6 });
-  return { raw, br, gzip, etag };
+  let brCache = null;
+  let gzipCache = null;
+  return {
+    raw,
+    etag,
+    get br() {
+      if (!brCache) {
+        brCache = zlib.brotliCompressSync(raw, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 }
+        });
+      }
+      return brCache;
+    },
+    get gzip() {
+      if (!gzipCache) {
+        gzipCache = zlib.gzipSync(raw, { level: 6 });
+      }
+      return gzipCache;
+    }
+  };
 }
 
 function escapeHtml(str) {
@@ -421,15 +436,18 @@ function compileComponentHtml(comp, userCps = null, options = {}) {
   <script id="originkit-runtime-bridge">
   (() => {
     window.__OK_STATE__ = ${safeStateJson};
+    if (window.location.search.indexOf('transparent=1') !== -1 && window.__OK_STATE__ && window.__OK_STATE__.colours) {
+      window.__OK_STATE__.colours.blendIntoBg = true;
+    }
 
     // Preserve WebGL drawing buffer when rendering inside offscreen Figma capture iframe (?capture=1)
     if (window.location.search.indexOf('capture=1') !== -1 && typeof HTMLCanvasElement !== 'undefined') {
-      const origGetContext = HTMLCanvasElement.prototype.getContext;
+      const origGetContextCap = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function(type, attrs) {
         if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
           attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
         }
-        return origGetContext.call(this, type, attrs);
+        return origGetContextCap.call(this, type, attrs);
       };
     }
 
@@ -488,8 +506,16 @@ function compileComponentHtml(comp, userCps = null, options = {}) {
     const origGetContext = HTMLCanvasElement.prototype.getContext;
     const glContexts = [];
     HTMLCanvasElement.prototype.getContext = function(type, attrs) {
+      if (
+        (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') &&
+        window.__OK_STATE__ &&
+        window.__OK_STATE__.colours &&
+        window.__OK_STATE__.colours.blendIntoBg
+      ) {
+        attrs = Object.assign({}, attrs || {}, { alpha: true, premultipliedAlpha: true });
+      }
       const ctx = origGetContext.call(this, type, attrs);
-      if (ctx && (type === 'webgl' || type === 'webgl2')) {
+      if (ctx && (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl')) {
         if (!ctx.__okHooked) {
           ctx.__okHooked = true;
           glContexts.push(ctx);
@@ -497,13 +523,18 @@ function compileComponentHtml(comp, userCps = null, options = {}) {
           ctx.__origClearColor = origClearColor;
           ctx.clearColor = function(r, g, b, a) {
             ctx.__defaultClear = [r, g, b, a];
-            if (window.__OK_STATE__.colours.bgChanged) {
+            if (window.__OK_STATE__.colours.blendIntoBg) {
+              origClearColor(0, 0, 0, 0);
+            } else if (window.__OK_STATE__.colours.bgChanged) {
               const c = window.__okHexToRgb(window.__OK_STATE__.colours.backgroundColor);
               origClearColor(c.r, c.g, c.b, a);
             } else {
               origClearColor(r, g, b, a);
             }
           };
+          if (window.__OK_STATE__.colours.blendIntoBg) {
+            origClearColor(0, 0, 0, 0);
+          }
         }
       }
       return ctx;
@@ -531,26 +562,39 @@ function compileComponentHtml(comp, userCps = null, options = {}) {
       document.body.setAttribute('data-speed', st.speeds.animationSpeed);
 
       if (st.colours.blendIntoBg) {
-        document.documentElement.style.background = 'transparent';
-        document.body.style.background = 'transparent';
-        document.body.style.backgroundColor = 'transparent';
+        document.documentElement.style.setProperty('background', 'transparent', 'important');
+        document.documentElement.style.setProperty('background-color', 'transparent', 'important');
+        document.body.style.setProperty('background', 'transparent', 'important');
+        document.body.style.setProperty('background-color', 'transparent', 'important');
       } else if (st.colours.bgChanged) {
-        document.documentElement.style.background = '';
-        document.body.style.background = '';
+        document.documentElement.style.removeProperty('background');
+        document.documentElement.style.removeProperty('background-color');
+        document.body.style.removeProperty('background');
         document.body.style.backgroundColor = st.colours.backgroundColor;
       } else {
-        document.documentElement.style.background = '';
-        document.body.style.background = '';
-        document.body.style.backgroundColor = '';
+        document.documentElement.style.removeProperty('background');
+        document.documentElement.style.removeProperty('background-color');
+        document.body.style.removeProperty('background');
+        document.body.style.removeProperty('background-color');
       }
       document.body.style.overflow = st.htmlProps.overflow;
       document.body.style.opacity = st.htmlProps.opacity;
       document.body.style.padding = st.htmlProps.padding + 'px';
 
-      if (st.colours.bgChanged) {
+      if (st.colours.blendIntoBg) {
+        glContexts.forEach(gl => {
+          if (gl.__origClearColor) gl.__origClearColor(0, 0, 0, 0);
+        });
+      } else if (st.colours.bgChanged) {
         const c = window.__okHexToRgb(st.colours.backgroundColor);
         glContexts.forEach(gl => {
           if (gl.__origClearColor) gl.__origClearColor(c.r, c.g, c.b, 1.0);
+        });
+      } else {
+        glContexts.forEach(gl => {
+          if (gl.__origClearColor && gl.__defaultClear) {
+            gl.__origClearColor(gl.__defaultClear[0], gl.__defaultClear[1], gl.__defaultClear[2], gl.__defaultClear[3]);
+          }
         });
       }
 
@@ -666,6 +710,11 @@ function compileComponentHtml(comp, userCps = null, options = {}) {
         window.__okApplyLiveState();
       } else if (e.data.type === 'ORIGINKIT_SET_PAUSED') {
         window.__okSetPaused(e.data.paused);
+      } else if (e.data.type === 'ORIGINKIT_SET_CANVAS_BLEND') {
+        if (window.__OK_STATE__ && window.__OK_STATE__.colours) {
+          window.__OK_STATE__.colours.blendIntoBg = Boolean(e.data.transparent);
+          window.__okApplyLiveState();
+        }
       }
     });
   })();

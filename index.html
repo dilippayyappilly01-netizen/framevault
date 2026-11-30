@@ -13,6 +13,8 @@
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="styles.css">
+  <link rel="preload" href="components-data.js" as="script">
+  <link rel="preload" href="app.js" as="script">
 </head>
 <body>
 
@@ -42,7 +44,10 @@
             <button class="ok-top-link" data-quick-sec="cubes">Cubes</button>
             <button class="ok-top-link" data-quick-sec="backgrounds">Backgrounds</button>
           </span>
-          <button class="ok-top-link" id="btnNavCanvas">Canvas <span class="ok-nav-pill-badge" id="navCanvasCountBadge">0</span></button>
+          <button class="ok-top-link ok-top-link-has-sub" id="btnNavCanvas">
+            <span class="ok-top-link-main">Canvas <span class="ok-nav-pill-badge" id="navCanvasCountBadge">0</span></span>
+            <span class="ok-nav-beta-sub">Beta</span>
+          </button>
           <button class="ok-top-link" id="btnNavMcp">MCP</button>
           <button class="ok-top-link" id="btnNavPricing">Pricing</button>
         </nav>
@@ -217,6 +222,7 @@
               <button type="button" class="ok-seg-btn" data-canvas-zoom="1">100%</button>
             </div>
 
+            <button type="button" class="ok-canvas-icon-btn" id="btnCanvasCompleteBlend" title="Complete Blend Into Background — dissolve artboard frame and all component boxes seamlessly into the background" aria-pressed="false">Blend BG</button>
             <button type="button" class="ok-canvas-icon-btn" id="btnCanvasSnap" title="Toggle 16px Grid Snap" aria-pressed="true">Snap</button>
             <button type="button" class="ok-canvas-icon-btn" id="btnCanvasUndo" title="Undo (Ctrl+Z)" disabled>&larr;</button>
             <button type="button" class="ok-canvas-icon-btn" id="btnCanvasRedo" title="Redo (Ctrl+Y)" disabled>&rarr;</button>
