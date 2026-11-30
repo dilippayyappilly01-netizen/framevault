@@ -74,6 +74,20 @@ function createDatabase(config) {
       component_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS analytics_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_type TEXT NOT NULL,
+      path TEXT NOT NULL DEFAULT '/',
+      target TEXT,
+      referrer TEXT,
+      visitor_hash TEXT NOT NULL,
+      device TEXT NOT NULL DEFAULT 'desktop',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_analytics_created_at ON analytics_events(created_at);
+    CREATE INDEX IF NOT EXISTS idx_analytics_type_created ON analytics_events(event_type, created_at);
   `);
 
   const stmtGetSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
@@ -103,6 +117,16 @@ function createDatabase(config) {
   );
   const stmtExportStats = db.prepare(
     'SELECT COUNT(*) AS total FROM export_logs WHERE license_key = ?'
+  );
+  const stmtInsertAnalytics = db.prepare(`
+    INSERT INTO analytics_events (event_type, path, target, referrer, visitor_hash, device, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  const stmtCountActiveLicenses = db.prepare(
+    'SELECT COUNT(*) AS cnt FROM licenses WHERE active = 1'
+  );
+  const stmtCountTotalExports = db.prepare(
+    'SELECT COUNT(*) AS cnt FROM export_logs'
   );
 
   // One-time migration from legacy .ok-licenses.json if DB is brand new
@@ -350,6 +374,138 @@ function createDatabase(config) {
     return stmtExportStats.get(String(licenseKey))?.total || 0;
   }
 
+  function recordAnalyticsEvent({ eventType, path: reqPath, target, referrer, visitorHash, device }) {
+    try {
+      const now = new Date().toISOString();
+      const eType = String(eventType || 'pageview').slice(0, 40);
+      const ePath = String(reqPath || '/').slice(0, 200);
+      const eTarget = target ? String(target).slice(0, 120) : null;
+      const eRef = referrer ? String(referrer).slice(0, 160) : 'direct';
+      const eHash = String(visitorHash || 'anon').slice(0, 64);
+      const eDevice = String(device || 'desktop').slice(0, 20);
+      stmtInsertAnalytics.run(eType, ePath, eTarget, eRef, eHash, eDevice, now);
+      turso.enqueueWrite(
+        'INSERT INTO analytics_events (event_type, path, target, referrer, visitor_hash, device, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [eType, ePath, eTarget, eRef, eHash, eDevice, now]
+      );
+    } catch (_) {
+      // Non-fatal analytics error
+    }
+  }
+
+  function getAnalyticsSummary(daysInput = 30) {
+    const days = Math.max(1, Math.min(90, Number(daysInput) || 30));
+    const now = Date.now();
+    const sinceIso = new Date(now - days * 86_400_000).toISOString();
+    const todayIso = new Date(now - 86_400_000).toISOString();
+    const liveIso = new Date(now - 5 * 60_000).toISOString();
+
+    const rangePageviews = db.prepare(
+      "SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM analytics_events WHERE event_type = 'pageview' AND created_at >= ?"
+    ).get(sinceIso) || { pv: 0, uv: 0 };
+
+    const todayStats = db.prepare(
+      "SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM analytics_events WHERE event_type = 'pageview' AND created_at >= ?"
+    ).get(todayIso) || { pv: 0, uv: 0 };
+
+    const liveStats = db.prepare(
+      'SELECT COUNT(DISTINCT visitor_hash) AS cnt FROM analytics_events WHERE created_at >= ?'
+    ).get(liveIso) || { cnt: 0 };
+
+    const compViews = db.prepare(
+      "SELECT COUNT(*) AS cnt FROM analytics_events WHERE event_type = 'component_view' AND created_at >= ?"
+    ).get(sinceIso) || { cnt: 0 };
+
+    const checkoutClicks = db.prepare(
+      "SELECT COUNT(*) AS cnt FROM analytics_events WHERE event_type = 'checkout_open' AND created_at >= ?"
+    ).get(sinceIso) || { cnt: 0 };
+
+    const canvasOpens = db.prepare(
+      "SELECT COUNT(*) AS cnt FROM analytics_events WHERE event_type = 'canvas_open' AND created_at >= ?"
+    ).get(sinceIso) || { cnt: 0 };
+
+    const dailyRows = db.prepare(`
+      SELECT substr(created_at, 1, 10) AS day,
+             COUNT(*) AS pageviews,
+             COUNT(DISTINCT visitor_hash) AS unique_visitors
+      FROM analytics_events
+      WHERE event_type = 'pageview' AND created_at >= ?
+      GROUP BY day
+      ORDER BY day ASC
+    `).all(sinceIso);
+
+    const dailyMap = new Map(dailyRows.map(r => [r.day, r]));
+    const daily = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now - i * 86_400_000).toISOString().slice(0, 10);
+      const row = dailyMap.get(d);
+      daily.push({
+        date: d,
+        pageviews: row ? Number(row.pageviews) : 0,
+        uniqueVisitors: row ? Number(row.unique_visitors) : 0
+      });
+    }
+
+    const topReferrers = db.prepare(`
+      SELECT COALESCE(NULLIF(referrer, ''), 'direct') AS referrer, COUNT(*) AS count
+      FROM analytics_events
+      WHERE event_type = 'pageview' AND created_at >= ?
+      GROUP BY referrer
+      ORDER BY count DESC
+      LIMIT 10
+    `).all(sinceIso).map(r => ({ referrer: r.referrer, count: Number(r.count) }));
+
+    const topComponents = db.prepare(`
+      SELECT target AS componentId, COUNT(*) AS count
+      FROM analytics_events
+      WHERE event_type = 'component_view' AND target IS NOT NULL AND target != '' AND created_at >= ?
+      GROUP BY target
+      ORDER BY count DESC
+      LIMIT 10
+    `).all(sinceIso).map(r => ({ componentId: r.componentId, count: Number(r.count) }));
+
+    const deviceRows = db.prepare(`
+      SELECT device, COUNT(*) AS count
+      FROM analytics_events
+      WHERE event_type = 'pageview' AND created_at >= ?
+      GROUP BY device
+    `).all(sinceIso);
+    const devices = { desktop: 0, mobile: 0, tablet: 0 };
+    for (const r of deviceRows) {
+      const key = r.device === 'mobile' || r.device === 'tablet' ? r.device : 'desktop';
+      devices[key] += Number(r.count);
+    }
+
+    const recentEvents = db.prepare(`
+      SELECT event_type AS eventType, path, target, referrer, device, created_at AS createdAt
+      FROM analytics_events
+      ORDER BY id DESC
+      LIMIT 25
+    `).all();
+
+    return {
+      rangeDays: days,
+      generatedAt: new Date().toISOString(),
+      totals: {
+        liveNow: Number(liveStats.cnt || 0),
+        pageviewsToday: Number(todayStats.pv || 0),
+        uniqueToday: Number(todayStats.uv || 0),
+        pageviews: Number(rangePageviews.pv || 0),
+        uniqueVisitors: Number(rangePageviews.uv || 0),
+        componentViews: Number(compViews.cnt || 0),
+        canvasOpens: Number(canvasOpens.cnt || 0),
+        checkoutClicks: Number(checkoutClicks.cnt || 0),
+        activeLicenses: Number(stmtCountActiveLicenses.get()?.cnt || 0),
+        totalExports: Number(stmtCountTotalExports.get()?.cnt || 0)
+      },
+      daily,
+      topReferrers,
+      topComponents,
+      devices,
+      recentEvents
+    };
+  }
+
   function close() {
     db.close();
   }
@@ -370,6 +526,8 @@ function createDatabase(config) {
     recordStripeEvent,
     logExport,
     getExportCount,
+    recordAnalyticsEvent,
+    getAnalyticsSummary,
     close
   };
 }

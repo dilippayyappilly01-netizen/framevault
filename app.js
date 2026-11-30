@@ -8,6 +8,31 @@
   let components = window.ORIGINKIT_COMPONENTS || [];
   let compMap = new Map(components.map(c => [c.id, c]));
 
+  // Lightweight First-Party Analytics (no cookies, no third-party scripts)
+  function trackAnalyticsEvent(type, target = '') {
+    try {
+      const payload = JSON.stringify({
+        type,
+        path: window.location.pathname || '/',
+        target: target || '',
+        referrer: document.referrer || ''
+      });
+      if (navigator.sendBeacon) {
+        const blob = new Blob([payload], { type: 'application/json' });
+        if (navigator.sendBeacon('/api/analytics/event', blob)) return;
+      }
+      fetch('/api/analytics/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {
+      // Never impact UX
+    }
+  }
+  trackAnalyticsEvent('pageview');
+
   // Active UI State
   let activeSection = 'all';
   let activeEngine = 'ALL';
@@ -1073,6 +1098,7 @@
   async function openStudio(compId, initialTab = null) {
     const comp = compMap.get(compId);
     if (!comp) return;
+    trackAnalyticsEvent('component_view', compId);
     studioCompId = compId;
     studioBackdrop.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -2269,6 +2295,7 @@
 
     // Website Design Canvas Navigation Binding
     document.getElementById('btnNavCanvas')?.addEventListener('click', () => {
+      trackAnalyticsEvent('canvas_open', 'canvas');
       document.getElementById('canvasSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
@@ -2791,6 +2818,7 @@
   }
 
   function openCheckoutModal(onUnlockedAction = null, initialTab = 'buy') {
+    if (initialTab === 'buy') trackAnalyticsEvent('checkout_open', 'pricing');
     pendingPaidAction = onUnlockedAction;
     for (const id of ['checkoutError', 'restoreError']) {
       const errEl = document.getElementById(id);

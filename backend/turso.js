@@ -146,17 +146,34 @@ function createTursoClient(config) {
           component_id TEXT NOT NULL,
           created_at TEXT NOT NULL
         )`
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS analytics_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_type TEXT NOT NULL,
+          path TEXT NOT NULL DEFAULT '/',
+          target TEXT,
+          referrer TEXT,
+          visitor_hash TEXT NOT NULL,
+          device TEXT NOT NULL DEFAULT 'desktop',
+          created_at TEXT NOT NULL
+        )`
       }
     ];
 
     await executePipeline(schemaStatements);
 
-    const [settingsRows, licenseRows, eventRows] = await executePipeline([
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const [settingsRows, licenseRows, eventRows, analyticsRows] = await executePipeline([
       { sql: 'SELECT key, value FROM settings' },
       {
         sql: 'SELECT license_key, email, amount_cents, currency, method, external_id, payment_intent_id, active, created_at, revoked_at FROM licenses ORDER BY id ASC'
       },
-      { sql: 'SELECT event_id, event_type, processed_at FROM stripe_events' }
+      { sql: 'SELECT event_id, event_type, processed_at FROM stripe_events' },
+      {
+        sql: 'SELECT event_type, path, target, referrer, visitor_hash, device, created_at FROM analytics_events WHERE created_at >= ? ORDER BY id DESC LIMIT 10000',
+        args: [ninetyDaysAgo]
+      }
     ]);
 
     const upsertSetting = localDb.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
@@ -202,6 +219,33 @@ function createTursoClient(config) {
           String(ev.event_type || 'unknown'),
           String(ev.processed_at || new Date().toISOString())
         );
+      }
+    }
+
+    if (Array.isArray(analyticsRows) && analyticsRows.length > 0) {
+      const existingAnalytics = localDb.prepare('SELECT COUNT(*) AS cnt FROM analytics_events').get()?.cnt || 0;
+      if (existingAnalytics === 0) {
+        const insertAnalytics = localDb.prepare(`
+          INSERT INTO analytics_events (event_type, path, target, referrer, visitor_hash, device, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (let i = analyticsRows.length - 1; i >= 0; i--) {
+          const a = analyticsRows[i];
+          if (!a || !a.event_type) continue;
+          try {
+            insertAnalytics.run(
+              String(a.event_type),
+              String(a.path || '/'),
+              a.target != null ? String(a.target) : null,
+              a.referrer != null ? String(a.referrer) : 'direct',
+              String(a.visitor_hash || 'anon'),
+              String(a.device || 'desktop'),
+              String(a.created_at || new Date().toISOString())
+            );
+          } catch (_) {
+            // Skip malformed analytics rows
+          }
+        }
       }
     }
 

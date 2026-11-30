@@ -25,6 +25,7 @@ const { loadCatalog, compileComponentHtml, makeCompressedAsset } = require('./ba
 const { convertHtmlToReactTsx, convertHtmlToFramerTsx } = require('./backend/reactConverter');
 const { buildFigmaBundle } = require('./backend/figmaExporter');
 const { handleMcpJsonRpc } = require('./backend/remoteMcp');
+const { renderAnalyticsDashboardHtml } = require('./backend/analyticsDashboard');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -1889,6 +1890,99 @@ ${nodesHtml}
       return sendJson(req, res, config, 404, { error: 'Unknown Figma plugin endpoint' }, figmaCorsHeaders);
     }
 
+    // First-party privacy-friendly analytics ingestion (POST /api/analytics/event)
+    if (safeUrl === '/api/analytics/event' && req.method === 'POST') {
+      if (!enforceRateLimit(req, res, 'analytics-event', 120, 15 * 60_000)) return;
+      const ua = String(req.headers['user-agent'] || '');
+      if (/(bot|crawler|spider|slurp|headless|lighthouse|pingdom|uptimerobot|curl\/|wget\/|python-requests)/i.test(ua)) {
+        res.writeHead(204, applySecurityHeaders(req, res, config, { 'Cache-Control': 'no-store' }));
+        return res.end();
+      }
+      let body = {};
+      try {
+        body = await readJsonBody(req, 4096);
+      } catch (_) {
+        res.writeHead(204, applySecurityHeaders(req, res, config, { 'Cache-Control': 'no-store' }));
+        return res.end();
+      }
+
+      const ALLOWED_EVENTS = new Set(['pageview', 'component_view', 'canvas_open', 'checkout_open', 'search']);
+      const eventType = ALLOWED_EVENTS.has(body.type) ? body.type : 'pageview';
+      const reqPath = String(body.path || '/').slice(0, 200);
+      const target = body.target ? String(body.target).slice(0, 120) : null;
+
+      let referrer = 'direct';
+      const rawRef = String(body.referrer || req.headers.referer || '').trim();
+      if (rawRef) {
+        try {
+          const refHost = new URL(rawRef).hostname.toLowerCase().replace(/^www\./, '');
+          const reqHost = String(req.headers.host || '').split(':')[0].toLowerCase().replace(/^www\./, '');
+          if (refHost && refHost !== reqHost && refHost !== 'localhost' && refHost !== '127.0.0.1') {
+            referrer = refHost;
+          }
+        } catch (_) {
+          // Ignore malformed referrer
+        }
+      }
+
+      const device = /ipad|tablet/i.test(ua)
+        ? 'tablet'
+        : (/mobile|iphone|android/i.test(ua) ? 'mobile' : 'desktop');
+
+      const ip = getClientIp(req, config.trustProxy);
+      const utcDay = new Date().toISOString().slice(0, 10);
+      const visitorHash = crypto
+        .createHmac('sha256', db.signingSecret)
+        .update(`${ip}|${ua}|${utcDay}`)
+        .digest('hex')
+        .slice(0, 32);
+
+      db.recordAnalyticsEvent({
+        eventType,
+        path: reqPath,
+        target,
+        referrer,
+        visitorHash,
+        device
+      });
+
+      res.writeHead(204, applySecurityHeaders(req, res, config, { 'Cache-Control': 'no-store' }));
+      return res.end();
+    }
+
+    // Owner-only first-party analytics summary (GET /api/admin/analytics?days=30)
+    if (safeUrl === '/api/admin/analytics' && req.method === 'GET') {
+      const providedKey = String(
+        req.headers['x-owner-key'] ||
+        (String(req.headers.authorization || '').startsWith('Bearer ')
+          ? String(req.headers.authorization).slice(7)
+          : '') ||
+        fullUrl.searchParams.get('key') ||
+        ''
+      ).trim();
+
+      const ownerLicense = verifyLicenseFromRequest(req, db);
+      const isOwnerCookie = Boolean(ownerLicense && ownerLicense.isOwner);
+      const configuredOwnerKey = config.ownerLicenseKey;
+      let isOwnerKeyMatch = false;
+      if (configuredOwnerKey && providedKey) {
+        const a = Buffer.from(providedKey, 'utf8');
+        const b = Buffer.from(configuredOwnerKey, 'utf8');
+        isOwnerKeyMatch = a.length === b.length && crypto.timingSafeEqual(a, b);
+      }
+      const allowLocalDev = !config.isProd && !configuredOwnerKey;
+
+      if (!isOwnerCookie && !isOwnerKeyMatch && !allowLocalDev) {
+        return sendJson(req, res, config, 401, {
+          error: 'Owner access required. Provide OWNER_LICENSE_KEY via x-owner-key header or unlock as owner.'
+        }, { 'Cache-Control': 'no-store' });
+      }
+
+      const days = Number(fullUrl.searchParams.get('days') || 30);
+      const summary = db.getAnalyticsSummary(days);
+      return sendJson(req, res, config, 200, summary, { 'Cache-Control': 'no-store' });
+    }
+
     return sendJson(req, res, config, 404, { error: 'Unknown API endpoint' });
   }
 
@@ -1911,6 +2005,16 @@ ${nodesHtml}
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, applySecurityHeaders(req, res, config, { Allow: 'GET, HEAD' }));
         return res.end('Method Not Allowed');
+      }
+
+      // Private Owner Analytics Dashboard (/analytics)
+      if (safeUrl === '/analytics') {
+        const html = renderAnalyticsDashboardHtml();
+        res.writeHead(200, applySecurityHeaders(req, res, config, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store'
+        }));
+        return res.end(req.method === 'HEAD' ? undefined : html);
       }
 
       // Dynamic sanitized & compressed components-data.js (~20 KB raw / ~3 KB brotli, ZERO htmlSource!)
