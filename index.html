@@ -70,6 +70,23 @@
           <span>MCP</span>
         </button>
         <button class="ok-btn-secondary" id="btnOpenFeaturedStudio" type="button">Open Studio</button>
+        <div class="ok-auth-nav-wrap" id="authNavWrap">
+          <button class="ok-btn-secondary ok-auth-trigger" id="btnOpenAuthModal" type="button">Sign in</button>
+          <button class="ok-account-pill" id="btnAccountMenu" type="button" style="display:none;" aria-haspopup="true" aria-expanded="false">
+            <span class="ok-account-avatar" id="accountAvatar">U</span>
+            <span class="ok-account-name" id="accountDisplayName">Account</span>
+          </button>
+          <div class="ok-account-dropdown" id="accountDropdown" role="menu" aria-label="Account menu">
+            <div class="ok-account-dd-head">
+              <div class="ok-account-dd-name" id="accountDdName">User</div>
+              <div class="ok-account-dd-email" id="accountDdEmail">user@example.com</div>
+              <span class="ok-account-dd-badge" id="accountDdProvider">Email account</span>
+            </div>
+            <div class="ok-account-dd-status" id="accountDdLicenseStatus">Free Tier</div>
+            <button type="button" class="ok-account-dd-item" id="btnAccountUpgrade" role="menuitem">Get All-Access Pass</button>
+            <button type="button" class="ok-account-dd-item ok-account-dd-danger" id="btnSignOut" role="menuitem">Sign out</button>
+          </div>
+        </div>
         <button class="ok-cta-blue" id="btnHeaderPricingCta" type="button">Get Access · $4.99</button>
       </div>
     </div>
@@ -759,6 +776,66 @@
         <button type="button" class="ok-btn-secondary" id="btnDownloadFigmaTokens">Tokens .json</button>
         <a href="https://figma.new" target="_blank" rel="noopener noreferrer" class="ok-btn-secondary ok-figma-link-btn" id="btnOpenFigmaNew">Open figma.new ↗</a>
       </div>
+    </div>
+  </div>
+
+  <!-- SIGN IN WITH EMAIL / GOOGLE MODAL -->
+  <div class="ok-checkout-backdrop" id="authBackdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="ok-checkout-modal ok-auth-modal">
+      <div class="ok-checkout-header">
+        <div>
+          <span class="ok-pill-pro">FrameVault Account</span>
+          <h3 class="ok-checkout-title" id="authModalTitle">Sign in to FrameVault</h3>
+        </div>
+        <button type="button" class="ok-icon-btn" id="btnCloseAuthModal">Close</button>
+      </div>
+
+      <button type="button" class="ok-google-btn" id="btnContinueWithGoogle">
+        <svg class="ok-google-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+
+      <div class="ok-auth-divider"><span>or continue with email</span></div>
+
+      <div class="ok-segmented" style="width:100%; display:grid; grid-template-columns:1fr 1fr;" role="tablist">
+        <button type="button" class="ok-seg-btn active" id="tabAuthSignin" data-auth-tab="signin">Sign In</button>
+        <button type="button" class="ok-seg-btn" id="tabAuthSignup" data-auth-tab="signup">Create Account</button>
+      </div>
+
+      <form id="authEmailForm" class="ok-checkout-form" novalidate>
+        <div class="ok-form-group" id="authNameGroup" style="display:none;">
+          <label for="authNameInput">Name (optional)</label>
+          <input type="text" id="authNameInput" class="ok-co-input" placeholder="Alex Morgan" autocomplete="name" maxlength="80">
+        </div>
+
+        <div class="ok-form-group">
+          <label for="authEmailInput">Email address</label>
+          <input type="email" id="authEmailInput" class="ok-co-input" placeholder="you@studio.dev" autocomplete="email" required>
+        </div>
+
+        <div class="ok-form-group">
+          <div class="ok-co-label-row">
+            <label for="authPasswordInput">Password</label>
+            <button type="button" class="ok-fill-demo-btn" id="btnToggleAuthPassword">Show</button>
+          </div>
+          <input type="password" id="authPasswordInput" class="ok-co-input" placeholder="At least 8 characters" autocomplete="current-password" minlength="8" maxlength="128" required>
+        </div>
+
+        <div class="ok-checkout-error" id="authError" style="display:none;"></div>
+
+        <button type="submit" class="ok-cta-blue ok-checkout-submit" id="btnAuthSubmit">
+          Sign in with Email
+        </button>
+
+        <p class="ok-checkout-foot" id="authFootNote">
+          Signing in with the email you purchased with automatically restores your All-Access Pass.
+        </p>
+      </form>
     </div>
   </div>
 

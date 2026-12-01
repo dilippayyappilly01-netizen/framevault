@@ -1166,3 +1166,210 @@ test('Figma Plugin API (/api/figma-plugin/*) supports CORS, Bearer auth, live pr
     await srv.close();
   }
 });
+
+test('Email sign-up, sign-in, session verification, license auto-restore, and sign-out', async () => {
+  const srv = await startTestServer({
+    NODE_ENV: 'development',
+    GOOGLE_CLIENT_ID: '',
+    GOOGLE_CLIENT_SECRET: ''
+  });
+  try {
+    // 1. Unauthenticated /api/auth/me
+    const meAnon = await request(srv.baseUrl, '/api/auth/me');
+    assert.equal(meAnon.status, 200);
+    assert.equal(meAnon.json.authenticated, false);
+    assert.equal(meAnon.json.user, null);
+    assert.equal(meAnon.json.googleAuthConfigured, false);
+
+    // 2. Google OAuth returns 503 when unconfigured
+    const googleUnconf = await request(srv.baseUrl, '/api/auth/google');
+    assert.equal(googleUnconf.status, 503);
+
+    // 3. Validation errors on signup
+    const badEmail = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email', password: 'password123' })
+    });
+    assert.equal(badEmail.status, 400);
+
+    const shortPw = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alice@framevault.dev', password: 'short' })
+    });
+    assert.equal(shortPw.status, 400);
+
+    // Pre-issue a license for alice@framevault.dev to verify auto-restore on sign-up
+    srv.db.issueLicense({
+      email: 'alice@framevault.dev',
+      amountCents: 499,
+      currency: 'usd',
+      method: 'demo-card'
+    });
+
+    // 4. Successful signup sets ok_session + ok_access cookies
+    const signupRes = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'Alice@FrameVault.dev',
+        password: 'super-secret-password',
+        name: 'Alice Dev'
+      })
+    });
+    assert.equal(signupRes.status, 201);
+    assert.equal(signupRes.json.authenticated, true);
+    assert.equal(signupRes.json.user.email, 'alice@framevault.dev');
+    assert.equal(signupRes.json.user.name, 'Alice Dev');
+    assert.equal(signupRes.json.user.provider, 'email');
+    assert.equal(signupRes.json.licenseUnlocked, true);
+
+    const setCookies = Array.isArray(signupRes.headers['set-cookie'])
+      ? signupRes.headers['set-cookie']
+      : [signupRes.headers['set-cookie']];
+    const sessionCookie = setCookies.find(c => c.startsWith('ok_session='))?.split(';')[0];
+    const accessCookie = setCookies.find(c => c.startsWith('ok_access='))?.split(';')[0];
+    assert.ok(sessionCookie, 'Expected ok_session cookie');
+    assert.ok(accessCookie, 'Expected ok_access cookie for licensed email');
+
+    // 5. Duplicate signup returns 409
+    const dupRes = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alice@framevault.dev', password: 'another-password' })
+    });
+    assert.equal(dupRes.status, 409);
+
+    // 6. /api/auth/me and /api/access-status recognize session cookie
+    const meAuthed = await request(srv.baseUrl, '/api/auth/me', {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(meAuthed.status, 200);
+    assert.equal(meAuthed.json.authenticated, true);
+    assert.equal(meAuthed.json.user.email, 'alice@framevault.dev');
+    assert.equal(meAuthed.json.hasActiveLicense, true);
+
+    const statusAuthed = await request(srv.baseUrl, '/api/access-status', {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(statusAuthed.status, 200);
+    assert.equal(statusAuthed.json.authenticated, true);
+    assert.equal(statusAuthed.json.unlocked, true);
+    assert.equal(statusAuthed.json.user.email, 'alice@framevault.dev');
+
+    // 7. Login rejects wrong password and succeeds with right password
+    const badLogin = await request(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alice@framevault.dev', password: 'wrong-password' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await request(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alice@framevault.dev', password: 'super-secret-password' })
+    });
+    assert.equal(goodLogin.status, 200);
+    assert.equal(goodLogin.json.authenticated, true);
+    assert.equal(goodLogin.json.licenseUnlocked, true);
+
+    // 8. Logout clears session cookie
+    const logoutRes = await request(srv.baseUrl, '/api/auth/logout', {
+      method: 'POST',
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.json.authenticated, false);
+    const cleared = String(logoutRes.headers['set-cookie'] || '');
+    assert.ok(cleared.includes('ok_session=') && cleared.includes('Max-Age=0'));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Google OAuth 2.0 flow: CSRF state validation, account creation, and email linking', async () => {
+  const srv = await startTestServer(
+    {
+      NODE_ENV: 'development',
+      PUBLIC_URL: 'https://framevault.dev',
+      GOOGLE_CLIENT_ID: 'test-google-client-id.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'test-google-client-secret'
+    },
+    {
+      googleAuth: {
+        exchangeGoogleCodeForProfile: async ({ code }) => {
+          if (code === 'valid-google-code') {
+            return {
+              googleSub: 'google-sub-123456',
+              email: 'guser@gmail.com',
+              name: 'Google Designer',
+              avatarUrl: 'https://lh3.googleusercontent.com/avatar.png'
+            };
+          }
+          throw new Error('Invalid OAuth code');
+        }
+      }
+    }
+  );
+  try {
+    // 1. /api/auth/google redirects to Google with state + sets ok_oauth_state cookie
+    const startRes = await request(srv.baseUrl, '/api/auth/google');
+    assert.equal(startRes.status, 302);
+    const location = startRes.headers.location || '';
+    assert.ok(location.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'));
+    const parsedLoc = new URL(location);
+    const state = parsedLoc.searchParams.get('state');
+    assert.ok(state && state.length >= 32);
+    assert.equal(parsedLoc.searchParams.get('client_id'), 'test-google-client-id.apps.googleusercontent.com');
+    assert.equal(parsedLoc.searchParams.get('redirect_uri'), 'https://framevault.dev/api/auth/google/callback');
+    const stateCookie = extractCookie(startRes.headers['set-cookie']);
+    assert.ok(stateCookie.startsWith('ok_oauth_state='));
+
+    // 2. Callback with mismatched state fails CSRF check
+    const badStateRes = await request(
+      srv.baseUrl,
+      '/api/auth/google/callback?code=valid-google-code&state=tampered-state',
+      { headers: { Cookie: stateCookie } }
+    );
+    assert.equal(badStateRes.status, 302);
+    assert.equal(badStateRes.headers.location, '/?auth_error=invalid_state');
+
+    // 3. Callback with valid state + code signs user in and redirects to /?auth=google_success
+    const okCb = await request(
+      srv.baseUrl,
+      `/api/auth/google/callback?code=valid-google-code&state=${encodeURIComponent(state)}`,
+      { headers: { Cookie: stateCookie } }
+    );
+    assert.equal(okCb.status, 302);
+    assert.equal(okCb.headers.location, '/?auth=google_success');
+    const cbCookies = Array.isArray(okCb.headers['set-cookie'])
+      ? okCb.headers['set-cookie']
+      : [okCb.headers['set-cookie']];
+    const sessionCookie = cbCookies.find(c => c.startsWith('ok_session='))?.split(';')[0];
+    assert.ok(sessionCookie, 'Expected ok_session cookie from Google callback');
+
+    // 4. Verify authenticated Google user via /api/auth/me
+    const meRes = await request(srv.baseUrl, '/api/auth/me', {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(meRes.status, 200);
+    assert.equal(meRes.json.authenticated, true);
+    assert.equal(meRes.json.user.email, 'guser@gmail.com');
+    assert.equal(meRes.json.user.name, 'Google Designer');
+    assert.equal(meRes.json.user.provider, 'google');
+    assert.equal(meRes.json.user.avatarUrl, 'https://lh3.googleusercontent.com/avatar.png');
+
+    // 5. Email/password login on Google-only user returns helpful 401 message
+    const pwAttempt = await request(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'guser@gmail.com', password: 'some-password' })
+    });
+    assert.equal(pwAttempt.status, 401);
+    assert.match(pwAttempt.json.error, /Google/i);
+  } finally {
+    await srv.close();
+  }
+});

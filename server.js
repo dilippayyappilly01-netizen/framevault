@@ -5,13 +5,22 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 
 const { createConfig } = require('./backend/config');
-const { createDatabase } = require('./backend/db');
+const { createDatabase, toPublicUser } = require('./backend/db');
 const {
   isRequestSecure,
+  hashPassword,
+  verifyPassword,
   buildAccessCookieHeader,
   buildClearCookieHeader,
+  buildSessionCookieHeader,
+  buildClearSessionCookieHeader,
+  buildOAuthStateCookieHeader,
+  buildClearOAuthStateCookieHeader,
+  verifyOAuthStateFromRequest,
+  verifySessionFromRequest,
   verifyLicenseFromRequest
 } = require('./backend/auth');
+const googleAuthDefault = require('./backend/googleAuth');
 const { RateLimiter, getClientIp } = require('./backend/rateLimit');
 const {
   resolveOrigin,
@@ -213,6 +222,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
   const rootDir = __dirname;
   const config = createConfig(rootDir, configOverrides);
   const razorpay = { ...razorpayDefault, ...(deps.razorpay || {}) };
+  const googleAuth = { ...googleAuthDefault, ...(deps.googleAuth || {}) };
   const db = createDatabase(config);
   const catalog = loadCatalog(config.catalogFile);
   const rateLimiter = new RateLimiter();
@@ -268,15 +278,235 @@ function createAppServer(configOverrides = {}, deps = {}) {
         currency: config.licenseCurrency,
         demoCheckoutEnabled: config.demoCheckoutEnabled,
         emailConfigured: Boolean(config.resendApiKey),
+        googleAuthConfigured: config.googleAuthConfigured,
         uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000)
       }, { 'Cache-Control': 'no-store' });
+    }
+
+    // 1b. User Authentication (Email + Password & Google OAuth 2.0)
+    if (safeUrl === '/api/auth/me' && req.method === 'GET') {
+      const user = verifySessionFromRequest(req, db);
+      const activeLicenses = user ? db.findActiveLicensesByEmail(user.email) : [];
+      return sendJson(req, res, config, 200, {
+        authenticated: Boolean(user),
+        user: toPublicUser(user),
+        googleAuthConfigured: config.googleAuthConfigured,
+        hasActiveLicense: activeLicenses.length > 0
+      }, { 'Cache-Control': 'no-store' });
+    }
+
+    if (safeUrl === '/api/auth/signup' && req.method === 'POST') {
+      if (!enforceRateLimit(req, res, 'auth-signup', 15, 15 * 60_000)) return;
+      let body = {};
+      try {
+        body = await readJsonBody(req, 16 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const name = String(body.name || '').trim().slice(0, 80);
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(req, res, config, 400, { error: 'Please enter a valid email address.' });
+      }
+      if (password.length < 8) {
+        return sendJson(req, res, config, 400, { error: 'Password must be at least 8 characters.' });
+      }
+      if (password.length > 128) {
+        return sendJson(req, res, config, 400, { error: 'Password must be 128 characters or fewer.' });
+      }
+
+      const existing = db.findUserByEmail(email);
+      if (existing) {
+        const msg = existing.googleSub && !existing.hasPassword
+          ? 'An account with this email already exists via Google. Please continue with Google.'
+          : 'An account with this email already exists. Please sign in instead.';
+        return sendJson(req, res, config, 409, { error: msg });
+      }
+
+      const passwordHash = hashPassword(password);
+      const user = db.createEmailUser({ email, passwordHash, name });
+      const cookies = [buildSessionCookieHeader(user.id, req, config, db.signingSecret)];
+
+      const existingLicenses = db.findActiveLicensesByEmail(user.email);
+      let licenseUnlocked = false;
+      if (existingLicenses.length > 0) {
+        cookies.push(buildAccessCookieHeader(existingLicenses[0].licenseKey, req, config, db.signingSecret));
+        licenseUnlocked = true;
+      }
+
+      return sendJson(
+        req,
+        res,
+        config,
+        201,
+        {
+          authenticated: true,
+          user: toPublicUser(user),
+          licenseUnlocked
+        },
+        { 'Set-Cookie': cookies, 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (safeUrl === '/api/auth/login' && req.method === 'POST') {
+      if (!enforceRateLimit(req, res, 'auth-login', 20, 15 * 60_000)) return;
+      let body = {};
+      try {
+        body = await readJsonBody(req, 16 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+        return sendJson(req, res, config, 400, { error: 'Enter your email and password.' });
+      }
+
+      const user = db.findUserByEmail(email);
+      if (!user) {
+        return sendJson(req, res, config, 401, { error: 'Invalid email or password.' });
+      }
+      if (!user.hasPassword) {
+        return sendJson(req, res, config, 401, {
+          error: 'This account uses Google Sign-In. Please continue with Google.'
+        });
+      }
+      if (!verifyPassword(password, user.passwordHash)) {
+        return sendJson(req, res, config, 401, { error: 'Invalid email or password.' });
+      }
+
+      db.touchUserLogin(user.id);
+      const refreshed = db.findUserById(user.id) || user;
+      const cookies = [buildSessionCookieHeader(refreshed.id, req, config, db.signingSecret)];
+
+      const existingLicenses = db.findActiveLicensesByEmail(refreshed.email);
+      let licenseUnlocked = false;
+      if (existingLicenses.length > 0) {
+        cookies.push(buildAccessCookieHeader(existingLicenses[0].licenseKey, req, config, db.signingSecret));
+        licenseUnlocked = true;
+      }
+
+      return sendJson(
+        req,
+        res,
+        config,
+        200,
+        {
+          authenticated: true,
+          user: toPublicUser(refreshed),
+          licenseUnlocked
+        },
+        { 'Set-Cookie': cookies, 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (safeUrl === '/api/auth/logout' && req.method === 'POST') {
+      return sendJson(
+        req,
+        res,
+        config,
+        200,
+        { ok: true, authenticated: false },
+        {
+          'Set-Cookie': buildClearSessionCookieHeader(req, config),
+          'Cache-Control': 'no-store'
+        }
+      );
+    }
+
+    if (safeUrl === '/api/auth/google' && req.method === 'GET') {
+      if (!config.googleAuthConfigured) {
+        return sendJson(req, res, config, 503, {
+          error: 'Google Sign-In is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.'
+        }, { 'Cache-Control': 'no-store' });
+      }
+      const state = crypto.randomBytes(24).toString('hex');
+      const authUrl = googleAuth.buildGoogleAuthorizationUrl({ req, config, state });
+      const stateCookie = buildOAuthStateCookieHeader(state, req, config, db.signingSecret);
+      res.writeHead(
+        302,
+        applySecurityHeaders(req, res, config, {
+          Location: authUrl,
+          'Set-Cookie': stateCookie,
+          'Cache-Control': 'no-store'
+        })
+      );
+      return res.end();
+    }
+
+    if (safeUrl === '/api/auth/google/callback' && req.method === 'GET') {
+      const clearStateCookie = buildClearOAuthStateCookieHeader(req, config);
+      const redirectWithError = (code) => {
+        res.writeHead(
+          302,
+          applySecurityHeaders(req, res, config, {
+            Location: `/?auth_error=${encodeURIComponent(code)}`,
+            'Set-Cookie': clearStateCookie,
+            'Cache-Control': 'no-store'
+          })
+        );
+        return res.end();
+      };
+
+      if (!config.googleAuthConfigured) {
+        return redirectWithError('google_not_configured');
+      }
+
+      const oauthError = fullUrl.searchParams.get('error');
+      if (oauthError) {
+        return redirectWithError('google_cancelled');
+      }
+
+      const code = fullUrl.searchParams.get('code');
+      const state = fullUrl.searchParams.get('state');
+      if (!code || !state || !verifyOAuthStateFromRequest(req, state, db.signingSecret)) {
+        return redirectWithError('invalid_state');
+      }
+
+      try {
+        const profile = await googleAuth.exchangeGoogleCodeForProfile({ code, req, config });
+        const { user } = db.upsertGoogleUser(profile);
+        const cookies = [
+          clearStateCookie,
+          buildSessionCookieHeader(user.id, req, config, db.signingSecret)
+        ];
+        const existingLicenses = db.findActiveLicensesByEmail(user.email);
+        if (existingLicenses.length > 0) {
+          cookies.push(buildAccessCookieHeader(existingLicenses[0].licenseKey, req, config, db.signingSecret));
+        }
+
+        res.writeHead(
+          302,
+          applySecurityHeaders(req, res, config, {
+            Location: '/?auth=google_success',
+            'Set-Cookie': cookies,
+            'Cache-Control': 'no-store'
+          })
+        );
+        return res.end();
+      } catch (_) {
+        return redirectWithError('google_exchange_failed');
+      }
     }
 
     // 2. Access status + idempotent Stripe Checkout redirect verification
     if (safeUrl === '/api/access-status' && req.method === 'GET') {
       const querySessionId = fullUrl.searchParams.get('session_id');
+      const sessionUser = verifySessionFromRequest(req, db);
       let license = verifyLicenseFromRequest(req, db);
       let newCookieHeader = null;
+
+      if (!license && sessionUser) {
+        const userLicenses = db.findActiveLicensesByEmail(sessionUser.email);
+        if (userLicenses.length > 0) {
+          license = userLicenses[0];
+          newCookieHeader = buildAccessCookieHeader(license.licenseKey, req, config, db.signingSecret);
+        }
+      }
 
       if (!license && config.stripeConfigured && querySessionId) {
         if (!enforceRateLimit(req, res, 'stripe-verify', 20, 15 * 60_000)) return;
@@ -326,8 +556,11 @@ function createAppServer(configOverrides = {}, deps = {}) {
         razorpayConfigured: config.razorpayConfigured,
         demoCheckoutEnabled: config.demoCheckoutEnabled,
         emailConfigured: Boolean(config.resendApiKey),
+        googleAuthConfigured: config.googleAuthConfigured,
+        authenticated: Boolean(sessionUser),
+        user: toPublicUser(sessionUser),
         licenseKey: license ? (license.displayKey || license.licenseKey) : null,
-        email: license ? license.email : null,
+        email: license ? license.email : (sessionUser ? sessionUser.email : null),
         method: license ? license.method : null
       }, headers);
     }

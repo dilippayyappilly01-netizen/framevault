@@ -113,8 +113,12 @@
     razorpayConfigured: false,
     demoCheckoutEnabled: true,
     emailConfigured: false,
+    googleAuthConfigured: false,
+    authenticated: false,
+    user: null,
     method: null
   };
+  let authModalMode = 'signin';
   let pendingPaidAction = null;
   let sourceFetchTimer = null;
   let sourceFetchSeq = 0;
@@ -2083,7 +2087,13 @@
         const aiPromptEl = document.getElementById('aiPromptBackdrop');
         const mcpEl = document.getElementById('mcpBackdrop');
         const checkoutEl = document.getElementById('checkoutBackdrop');
-        if (figmaEl?.classList.contains('open')) {
+        const authEl = document.getElementById('authBackdrop');
+        const accountDd = document.getElementById('accountDropdown');
+        if (accountDd?.classList.contains('open')) {
+          closeAccountDropdown();
+        } else if (authEl?.classList.contains('open')) {
+          closeAuthModal();
+        } else if (figmaEl?.classList.contains('open')) {
           closeFigmaModal();
         } else if (aiPromptEl?.classList.contains('open')) {
           closeAiPromptModal();
@@ -2368,6 +2378,60 @@
     });
     document.getElementById('checkoutForm')?.addEventListener('submit', handleCheckoutSubmit);
     document.getElementById('restoreForm')?.addEventListener('submit', handleRestoreSubmit);
+
+    // Sign in with Email / Google & Account Menu Bindings
+    document.getElementById('btnOpenAuthModal')?.addEventListener('click', () => {
+      openAuthModal('signin');
+    });
+    document.getElementById('btnCloseAuthModal')?.addEventListener('click', closeAuthModal);
+    document.getElementById('authBackdrop')?.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'authBackdrop') closeAuthModal();
+    });
+    document.querySelectorAll('[data-auth-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setAuthModalTab(btn.getAttribute('data-auth-tab') || 'signin');
+      });
+    });
+    document.getElementById('btnToggleAuthPassword')?.addEventListener('click', () => {
+      const pwInput = document.getElementById('authPasswordInput');
+      const toggleBtn = document.getElementById('btnToggleAuthPassword');
+      if (!pwInput || !toggleBtn) return;
+      const isHidden = pwInput.type === 'password';
+      pwInput.type = isHidden ? 'text' : 'password';
+      toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+    });
+    document.getElementById('btnContinueWithGoogle')?.addEventListener('click', () => {
+      if (!accessState.googleAuthConfigured) {
+        const errEl = document.getElementById('authError');
+        if (errEl) {
+          errEl.textContent = 'Google Sign-In is not configured on this server yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env, or sign in with email below.';
+          errEl.style.display = 'block';
+        }
+        return;
+      }
+      window.location.href = '/api/auth/google';
+    });
+    document.getElementById('authEmailForm')?.addEventListener('submit', handleAuthEmailSubmit);
+
+    document.getElementById('btnAccountMenu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const dd = document.getElementById('accountDropdown');
+      const btn = document.getElementById('btnAccountMenu');
+      if (!dd || !btn) return;
+      const isOpen = dd.classList.toggle('open');
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('authNavWrap');
+      if (wrap && !wrap.contains(e.target)) {
+        closeAccountDropdown();
+      }
+    });
+    document.getElementById('btnAccountUpgrade')?.addEventListener('click', () => {
+      closeAccountDropdown();
+      openCheckoutModal(null, 'buy');
+    });
+    document.getElementById('btnSignOut')?.addEventListener('click', handleSignOut);
     document.getElementById('btnResendLicenseEmail')?.addEventListener('click', handleResendLicenseEmail);
     document.getElementById('btnRelockDemo')?.addEventListener('click', async () => {
       try {
@@ -2784,12 +2848,205 @@
       const comp = compMap.get(studioCompId);
       if (comp) updateStudioCodeView(comp, true);
     }
+
+    syncAuthUI();
+  }
+
+  function closeAccountDropdown() {
+    const dd = document.getElementById('accountDropdown');
+    const btn = document.getElementById('btnAccountMenu');
+    if (dd) dd.classList.remove('open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function syncAuthUI() {
+    const user = accessState.authenticated && accessState.user ? accessState.user : null;
+    const signInBtn = document.getElementById('btnOpenAuthModal');
+    const accountBtn = document.getElementById('btnAccountMenu');
+    const avatarEl = document.getElementById('accountAvatar');
+    const nameEl = document.getElementById('accountDisplayName');
+    const ddNameEl = document.getElementById('accountDdName');
+    const ddEmailEl = document.getElementById('accountDdEmail');
+    const ddProviderEl = document.getElementById('accountDdProvider');
+    const ddLicenseEl = document.getElementById('accountDdLicenseStatus');
+    const upgradeBtn = document.getElementById('btnAccountUpgrade');
+
+    if (signInBtn) signInBtn.style.display = user ? 'none' : '';
+    if (accountBtn) accountBtn.style.display = user ? 'inline-flex' : 'none';
+    if (!user) {
+      closeAccountDropdown();
+      return;
+    }
+
+    const displayName = user.name || (user.email ? user.email.split('@')[0] : 'Account');
+    const initial = (displayName || 'U').trim().charAt(0).toUpperCase();
+
+    if (avatarEl) {
+      if (user.avatarUrl) {
+        avatarEl.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = user.avatarUrl;
+        img.alt = displayName;
+        img.referrerPolicy = 'no-referrer';
+        avatarEl.appendChild(img);
+      } else {
+        avatarEl.textContent = initial;
+      }
+    }
+    if (nameEl) nameEl.textContent = displayName;
+    if (ddNameEl) ddNameEl.textContent = displayName;
+    if (ddEmailEl) ddEmailEl.textContent = user.email || '';
+    if (ddProviderEl) {
+      ddProviderEl.textContent =
+        user.provider === 'google'
+          ? 'Google account'
+          : user.provider === 'email+google'
+            ? 'Email & Google'
+            : 'Email account';
+    }
+    if (ddLicenseEl) {
+      ddLicenseEl.textContent = accessState.unlocked ? 'All-Access Pass Active' : 'Free Tier';
+      ddLicenseEl.classList.toggle('unlocked', Boolean(accessState.unlocked));
+    }
+    if (upgradeBtn) {
+      upgradeBtn.style.display = accessState.unlocked ? 'none' : '';
+    }
+  }
+
+  function setAuthModalTab(mode = 'signin') {
+    authModalMode = mode === 'signup' ? 'signup' : 'signin';
+    const isSignup = authModalMode === 'signup';
+    document.querySelectorAll('[data-auth-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-auth-tab') === authModalMode);
+    });
+    const titleEl = document.getElementById('authModalTitle');
+    const nameGroup = document.getElementById('authNameGroup');
+    const pwInput = document.getElementById('authPasswordInput');
+    const submitBtn = document.getElementById('btnAuthSubmit');
+    const errEl = document.getElementById('authError');
+
+    if (titleEl) titleEl.textContent = isSignup ? 'Create your account' : 'Sign in to FrameVault';
+    if (nameGroup) nameGroup.style.display = isSignup ? 'flex' : 'none';
+    if (pwInput) pwInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+    if (submitBtn) submitBtn.textContent = isSignup ? 'Create Account' : 'Sign in with Email';
+    if (errEl) {
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+    }
+
+    setTimeout(() => {
+      document.getElementById(isSignup ? 'authNameInput' : 'authEmailInput')?.focus();
+    }, 40);
+  }
+
+  function openAuthModal(initialMode = 'signin') {
+    const errEl = document.getElementById('authError');
+    if (errEl) {
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+    }
+    const backdrop = document.getElementById('authBackdrop');
+    if (backdrop) {
+      backdrop.classList.add('open');
+      setAuthModalTab(initialMode);
+    }
+  }
+
+  function closeAuthModal() {
+    document.getElementById('authBackdrop')?.classList.remove('open');
+  }
+
+  async function handleAuthEmailSubmit(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('authError');
+    const submitBtn = document.getElementById('btnAuthSubmit');
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      }
+    };
+
+    if (errEl) errEl.style.display = 'none';
+    const email = (document.getElementById('authEmailInput')?.value || '').trim();
+    const password = document.getElementById('authPasswordInput')?.value || '';
+    const name = (document.getElementById('authNameInput')?.value || '').trim();
+    const isSignup = authModalMode === 'signup';
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showErr('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 8) {
+      showErr('Password must be at least 8 characters.');
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = isSignup ? 'Creating account...' : 'Signing in...';
+    }
+
+    try {
+      const endpoint = isSignup ? '/api/auth/signup' : '/api/auth/login';
+      const payload = isSignup ? { email, password, name } : { email, password };
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErr(data.error || 'Authentication failed. Please try again.');
+        return;
+      }
+
+      accessState.authenticated = true;
+      accessState.user = data.user || null;
+      if (data.licenseUnlocked) {
+        await fetchAccessStatus();
+        await reloadCatalogFromServer();
+      } else {
+        syncAccessUI();
+      }
+
+      const pwInput = document.getElementById('authPasswordInput');
+      if (pwInput) pwInput.value = '';
+      closeAuthModal();
+      showToast(
+        data.licenseUnlocked
+          ? `Signed in as ${data.user?.email} — All-Access Pass restored!`
+          : isSignup
+            ? `Welcome to FrameVault, ${data.user?.name || data.user?.email}!`
+            : `Signed in as ${data.user?.email}`
+      );
+    } catch (_) {
+      showErr('Network error. Make sure the FrameVault server is running.');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = authModalMode === 'signup' ? 'Create Account' : 'Sign in with Email';
+      }
+    }
+  }
+
+  async function handleSignOut() {
+    closeAccountDropdown();
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (_) {}
+    accessState.authenticated = false;
+    accessState.user = null;
+    syncAuthUI();
+    showToast('Signed out.');
   }
 
   async function fetchAccessStatus() {
     try {
       const params = new URLSearchParams(window.location.search);
       const sid = params.get('session_id');
+      const authStatus = params.get('auth');
+      const authError = params.get('auth_error');
       const url = sid ? `/api/access-status?session_id=${encodeURIComponent(sid)}` : '/api/access-status';
       const res = await fetch(url);
       if (res.ok) {
@@ -2798,6 +3055,23 @@
         if (sid && accessState.unlocked) {
           window.history.replaceState({}, document.title, window.location.pathname);
           showToast('HTML downloads unlocked across all 50 components!');
+        } else if (authStatus === 'google_success') {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          const who = accessState.user?.name || accessState.user?.email || 'your Google account';
+          showToast(
+            accessState.unlocked
+              ? `Signed in with Google (${who}) — All-Access Pass active!`
+              : `Signed in with Google as ${who}`
+          );
+        } else if (authError) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          const errorMessages = {
+            google_not_configured: 'Google Sign-In is not configured on this server.',
+            google_cancelled: 'Google Sign-In was cancelled.',
+            invalid_state: 'Google Sign-In session expired. Please try again.',
+            google_exchange_failed: 'Could not complete Google Sign-In. Please try again.'
+          };
+          showToast(errorMessages[authError] || 'Google Sign-In failed. Please try again.');
         }
       }
     } catch (_) {}
@@ -2828,6 +3102,12 @@
       }
     }
     syncAccessUI();
+    if (accessState.authenticated && accessState.user?.email) {
+      const coEmailEl = document.getElementById('coEmail');
+      const reEmailEl = document.getElementById('restoreEmail');
+      if (coEmailEl && !coEmailEl.value) coEmailEl.value = accessState.user.email;
+      if (reEmailEl && !reEmailEl.value) reEmailEl.value = accessState.user.email;
+    }
     const backdrop = document.getElementById('checkoutBackdrop');
     if (backdrop) {
       backdrop.classList.add('open');

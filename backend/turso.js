@@ -158,13 +158,27 @@ function createTursoClient(config) {
           device TEXT NOT NULL DEFAULT 'desktop',
           created_at TEXT NOT NULL
         )`
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id TEXT UNIQUE NOT NULL,
+          email TEXT UNIQUE NOT NULL,
+          name TEXT,
+          avatar_url TEXT,
+          password_hash TEXT,
+          google_sub TEXT UNIQUE,
+          email_verified INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          last_login_at TEXT
+        )`
       }
     ];
 
     await executePipeline(schemaStatements);
 
     const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000).toISOString();
-    const [settingsRows, licenseRows, eventRows, analyticsRows] = await executePipeline([
+    const [settingsRows, licenseRows, eventRows, analyticsRows, userRows] = await executePipeline([
       { sql: 'SELECT key, value FROM settings' },
       {
         sql: 'SELECT license_key, email, amount_cents, currency, method, external_id, payment_intent_id, active, created_at, revoked_at FROM licenses ORDER BY id ASC'
@@ -173,6 +187,9 @@ function createTursoClient(config) {
       {
         sql: 'SELECT event_type, path, target, referrer, visitor_hash, device, created_at FROM analytics_events WHERE created_at >= ? ORDER BY id DESC LIMIT 10000',
         args: [ninetyDaysAgo]
+      },
+      {
+        sql: 'SELECT user_id, email, name, avatar_url, password_hash, google_sub, email_verified, created_at, last_login_at FROM users ORDER BY id ASC'
       }
     ]);
 
@@ -245,6 +262,38 @@ function createTursoClient(config) {
           } catch (_) {
             // Skip malformed analytics rows
           }
+        }
+      }
+    }
+
+    if (Array.isArray(userRows) && userRows.length > 0) {
+      const upsertUser = localDb.prepare(`
+        INSERT INTO users (
+          user_id, email, name, avatar_url, password_hash, google_sub, email_verified, created_at, last_login_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          name = excluded.name,
+          avatar_url = excluded.avatar_url,
+          google_sub = COALESCE(users.google_sub, excluded.google_sub),
+          email_verified = MAX(users.email_verified, excluded.email_verified),
+          last_login_at = excluded.last_login_at
+      `);
+      for (const u of userRows) {
+        if (!u || !u.user_id || !u.email) continue;
+        try {
+          upsertUser.run(
+            String(u.user_id),
+            String(u.email).trim().toLowerCase(),
+            u.name != null ? String(u.name) : '',
+            u.avatar_url != null ? String(u.avatar_url) : null,
+            u.password_hash != null ? String(u.password_hash) : null,
+            u.google_sub != null ? String(u.google_sub) : null,
+            Number(u.email_verified ? 1 : 0),
+            String(u.created_at || new Date().toISOString()),
+            u.last_login_at != null ? String(u.last_login_at) : null
+          );
+        } catch (_) {
+          // Skip conflicting user rows
         }
       }
     }

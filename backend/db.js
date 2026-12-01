@@ -21,6 +21,41 @@ function mapLicenseRow(row) {
   };
 }
 
+function mapUserRow(row) {
+  if (!row) return null;
+  return {
+    id: row.user_id,
+    email: row.email,
+    name: row.name || '',
+    avatarUrl: row.avatar_url || null,
+    hasPassword: Boolean(row.password_hash),
+    passwordHash: row.password_hash || null,
+    googleSub: row.google_sub || null,
+    provider: row.google_sub ? (row.password_hash ? 'email+google' : 'google') : 'email',
+    emailVerified: Boolean(row.email_verified),
+    createdAt: row.created_at,
+    lastLoginAt: row.last_login_at || null
+  };
+}
+
+function toPublicUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name || '',
+    avatarUrl: user.avatarUrl || null,
+    provider: user.provider || 'email',
+    emailVerified: Boolean(user.emailVerified),
+    createdAt: user.createdAt,
+    lastLoginAt: user.lastLoginAt || null
+  };
+}
+
+function generateUserId() {
+  return `usr_${crypto.randomBytes(12).toString('hex')}`;
+}
+
 function generateLicenseKey() {
   const hex = crypto.randomBytes(8).toString('hex').toUpperCase();
   return `OK-PRO-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
@@ -88,6 +123,22 @@ function createDatabase(config) {
 
     CREATE INDEX IF NOT EXISTS idx_analytics_created_at ON analytics_events(created_at);
     CREATE INDEX IF NOT EXISTS idx_analytics_type_created ON analytics_events(event_type, created_at);
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT UNIQUE NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      name TEXT,
+      avatar_url TEXT,
+      password_hash TEXT,
+      google_sub TEXT UNIQUE,
+      email_verified INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      last_login_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users(lower(email));
+    CREATE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub);
   `);
 
   const stmtGetSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
@@ -128,6 +179,24 @@ function createDatabase(config) {
   const stmtCountTotalExports = db.prepare(
     'SELECT COUNT(*) AS cnt FROM export_logs'
   );
+  const stmtFindUserById = db.prepare('SELECT * FROM users WHERE user_id = ?');
+  const stmtFindUserByEmail = db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)');
+  const stmtFindUserByGoogleSub = db.prepare('SELECT * FROM users WHERE google_sub = ?');
+  const stmtInsertUser = db.prepare(`
+    INSERT INTO users (
+      user_id, email, name, avatar_url, password_hash, google_sub, email_verified, created_at, last_login_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const stmtTouchUserLogin = db.prepare('UPDATE users SET last_login_at = ? WHERE user_id = ?');
+  const stmtLinkGoogleUser = db.prepare(`
+    UPDATE users
+    SET google_sub = COALESCE(google_sub, ?),
+        name = CASE WHEN ? != '' THEN ? ELSE name END,
+        avatar_url = CASE WHEN ? IS NOT NULL AND ? != '' THEN ? ELSE avatar_url END,
+        email_verified = 1,
+        last_login_at = ?
+    WHERE user_id = ?
+  `);
 
   // One-time migration from legacy .ok-licenses.json if DB is brand new
   if (!isMemory && config.legacyLicenseFile && fs.existsSync(config.legacyLicenseFile)) {
@@ -506,6 +575,87 @@ function createDatabase(config) {
     };
   }
 
+  function findUserById(userId) {
+    if (!userId) return null;
+    return mapUserRow(stmtFindUserById.get(String(userId).trim()));
+  }
+
+  function findUserByEmail(email) {
+    if (!email) return null;
+    return mapUserRow(stmtFindUserByEmail.get(String(email).trim().toLowerCase()));
+  }
+
+  function findUserByGoogleSub(googleSub) {
+    if (!googleSub) return null;
+    return mapUserRow(stmtFindUserByGoogleSub.get(String(googleSub).trim()));
+  }
+
+  function createEmailUser({ email, passwordHash, name = '' }) {
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 140);
+    const cleanName = String(name || '').trim().slice(0, 80);
+    const now = new Date().toISOString();
+    const userId = generateUserId();
+    stmtInsertUser.run(userId, cleanEmail, cleanName, null, String(passwordHash), null, 0, now, now);
+    turso.enqueueWrite(
+      `INSERT OR IGNORE INTO users (
+        user_id, email, name, avatar_url, password_hash, google_sub, email_verified, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, cleanEmail, cleanName, null, String(passwordHash), null, 0, now, now]
+    );
+    return mapUserRow(stmtFindUserById.get(userId));
+  }
+
+  function touchUserLogin(userId) {
+    if (!userId) return;
+    const now = new Date().toISOString();
+    const uid = String(userId).trim();
+    stmtTouchUserLogin.run(now, uid);
+    turso.enqueueWrite('UPDATE users SET last_login_at = ? WHERE user_id = ?', [now, uid]);
+  }
+
+  function upsertGoogleUser({ googleSub, email, name = '', avatarUrl = null }) {
+    const cleanSub = String(googleSub || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 140);
+    const cleanName = String(name || '').trim().slice(0, 80);
+    const cleanAvatar = avatarUrl ? String(avatarUrl).trim().slice(0, 500) : null;
+    const now = new Date().toISOString();
+
+    const existing = findUserByGoogleSub(cleanSub) || findUserByEmail(cleanEmail);
+    if (existing) {
+      stmtLinkGoogleUser.run(
+        cleanSub,
+        cleanName,
+        cleanName,
+        cleanAvatar,
+        cleanAvatar,
+        cleanAvatar,
+        now,
+        existing.id
+      );
+      turso.enqueueWrite(
+        `UPDATE users
+         SET google_sub = COALESCE(google_sub, ?),
+             name = CASE WHEN ? != '' THEN ? ELSE name END,
+             avatar_url = CASE WHEN ? IS NOT NULL AND ? != '' THEN ? ELSE avatar_url END,
+             email_verified = 1,
+             last_login_at = ?
+         WHERE user_id = ?`,
+        [cleanSub, cleanName, cleanName, cleanAvatar, cleanAvatar, cleanAvatar, now, existing.id]
+      );
+      return { user: findUserById(existing.id), created: false };
+    }
+
+    const userId = generateUserId();
+    stmtInsertUser.run(userId, cleanEmail, cleanName, cleanAvatar, null, cleanSub, 1, now, now);
+    turso.enqueueWrite(
+      `INSERT OR IGNORE INTO users (
+        user_id, email, name, avatar_url, password_hash, google_sub, email_verified, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, cleanEmail, cleanName, cleanAvatar, null, cleanSub, 1, now, now]
+    );
+    return { user: findUserById(userId), created: true };
+  }
+
   function close() {
     db.close();
   }
@@ -528,8 +678,14 @@ function createDatabase(config) {
     getExportCount,
     recordAnalyticsEvent,
     getAnalyticsSummary,
+    findUserById,
+    findUserByEmail,
+    findUserByGoogleSub,
+    createEmailUser,
+    touchUserLogin,
+    upsertGoogleUser,
     close
   };
 }
 
-module.exports = { createDatabase, generateLicenseKey };
+module.exports = { createDatabase, generateLicenseKey, toPublicUser };

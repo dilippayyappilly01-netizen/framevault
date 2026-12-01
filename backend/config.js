@@ -44,6 +44,10 @@ function createConfig(rootDir, overrides = {}) {
   const tursoDatabaseUrl = String(env.TURSO_DATABASE_URL || '').trim();
   const tursoAuthToken = String(env.TURSO_AUTH_TOKEN || '').trim();
   const tursoConfigured = Boolean(tursoDatabaseUrl && tursoAuthToken);
+  const googleClientId = String(env.GOOGLE_CLIENT_ID || '').trim();
+  const googleClientSecret = String(env.GOOGLE_CLIENT_SECRET || '').trim();
+  const googleRedirectUri = String(env.GOOGLE_REDIRECT_URI || '').trim();
+  const googleAuthConfigured = Boolean(googleClientId && googleClientSecret);
   const publicUrl = String(env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
   const licenseCurrency = String(
     env.LICENSE_CURRENCY || (razorpayConfigured && !stripeSecretKey ? 'INR' : 'USD')
@@ -98,6 +102,10 @@ function createConfig(rootDir, overrides = {}) {
     tursoDatabaseUrl,
     tursoAuthToken,
     tursoConfigured,
+    googleClientId,
+    googleClientSecret,
+    googleRedirectUri,
+    googleAuthConfigured,
     demoCheckoutEnabled,
     cookieSecure,
     signingSecretEnv: String(env.ORIGINKIT_SECRET || '').trim(),

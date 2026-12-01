@@ -3684,3 +3684,215 @@ a.ok-cb-card-link:hover {
     border-top: 1px solid var(--border-subtle);
   }
 }
+
+/* ============================================================================
+   SIGN IN WITH EMAIL / GOOGLE & ACCOUNT MENU
+   ============================================================================ */
+
+.ok-auth-nav-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ok-account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px 0 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+  max-width: 170px;
+}
+
+.ok-account-pill:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface);
+}
+
+.ok-account-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ok-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ok-account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ok-account-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 240px;
+  background: var(--bg-root);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.35);
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 220;
+}
+
+.ok-account-dropdown.open {
+  display: flex;
+}
+
+.ok-account-dd-head {
+  padding: 6px 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ok-account-dd-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ok-account-dd-email {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ok-account-dd-badge {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.ok-account-dd-status {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ok-account-dd-status.unlocked {
+  color: #16a34a;
+  background: rgba(22, 163, 74, 0.1);
+}
+
+.ok-account-dd-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.ok-account-dd-item:hover {
+  background: var(--bg-elevated);
+}
+
+.ok-account-dd-danger {
+  color: var(--accent-crimson);
+}
+
+.ok-account-dd-danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.ok-auth-modal {
+  max-width: 420px;
+}
+
+.ok-google-btn {
+  width: 100%;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.ok-google-btn:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface);
+}
+
+.ok-google-btn:active {
+  transform: translateY(1px);
+}
+
+.ok-google-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ok-google-icon {
+  flex-shrink: 0;
+}
+
+.ok-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.ok-auth-divider::before,
+.ok-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
