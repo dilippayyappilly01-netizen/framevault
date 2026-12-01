@@ -1025,6 +1025,17 @@ html.dark .ok-card:hover .ok-card-media-shell {
   border: none;
   object-fit: cover;
   display: block;
+  pointer-events: none;
+}
+
+.ok-card-video::-webkit-media-controls,
+.ok-card-video::-webkit-media-controls-enclosure,
+.ok-card-video::-webkit-media-controls-panel,
+.ok-card-video::-webkit-media-controls-play-button,
+.ok-card-video::-webkit-media-controls-start-playback-button {
+  display: none !important;
+  -webkit-appearance: none;
+  opacity: 0 !important;
 }
 
 .ok-card.is-interactive .ok-card-video,
@@ -1040,30 +1051,11 @@ html.dark .ok-card:hover .ok-card-media-shell {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   padding: 24px;
   text-align: center;
   color: rgba(255, 255, 255, 0.9);
   background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.25) 70%);
-}
-
-.ok-card-placeholder-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  backdrop-filter: blur(8px);
-  transition: transform 0.18s ease, background 0.18s ease;
-}
-
-.ok-card:hover .ok-card-placeholder-icon {
-  transform: scale(1.07);
-  background: rgba(255, 255, 255, 0.2);
 }
 
 .ok-card-placeholder-title {

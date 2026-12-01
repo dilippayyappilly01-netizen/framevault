@@ -657,13 +657,10 @@
           <div class="ok-card-viewport" style="background-color: ${state.colours.backgroundColor};">
             <div class="ok-card-stage-inner" style="transform: perspective(${ef.perspective}px) scale(${ef.scale}) rotateX(${ef.tiltX}deg) rotateY(${ef.tiltY}deg) rotateZ(${ef.rotateZ}deg);">
               ${hasVideo
-                ? `<video class="ok-card-video" data-comp-id="${comp.id}" data-video-src="${escapeHtml(videoUrl)}" autoplay loop muted playsinline preload="none"></video>`
+                ? `<video class="ok-card-video" data-comp-id="${comp.id}" data-video-src="${escapeHtml(videoUrl)}" autoplay loop muted playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="metadata"></video>`
                 : `<div class="ok-card-placeholder">
-                     <div class="ok-card-placeholder-icon" aria-hidden="true">
-                       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                     </div>
                      <span class="ok-card-placeholder-title">${escapeHtml(comp.displayTitle)}</span>
-                     <span class="ok-card-placeholder-hint">Click to load interactive preview</span>
+                     <span class="ok-card-placeholder-hint">Click to interact</span>
                    </div>`
               }
               <iframe class="ok-card-iframe" data-comp-id="${comp.id}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
@@ -1065,18 +1062,59 @@
     if (idx !== -1) pool.splice(idx, 1);
   }
 
+  let videoAutoplayUnlockBound = false;
+  function bindVideoAutoplayUnlock() {
+    if (videoAutoplayUnlockBound) return;
+    videoAutoplayUnlockBound = true;
+    const unlock = () => {
+      mainSectionsContainer?.querySelectorAll('.ok-card.has-video:not(.is-interactive)').forEach(cardEl => {
+        const compId = cardEl.getAttribute('data-id');
+        if (compId && visibleCardIds.has(compId)) {
+          ensureCardVideoPlaying(cardEl);
+        }
+      });
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('touchstart', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+  }
+
   function ensureCardVideoPlaying(cardEl) {
     if (!cardEl || cardEl.classList.contains('is-interactive') || studioCompId) return;
     const videoEl = cardEl.querySelector('.ok-card-video');
     if (!videoEl) return;
+
+    videoEl.muted = true;
+    videoEl.defaultMuted = true;
+    videoEl.loop = true;
+    videoEl.playsInline = true;
+    videoEl.controls = false;
+    videoEl.removeAttribute('controls');
+
+    if (!videoEl.__okLoopBound) {
+      videoEl.__okLoopBound = true;
+      videoEl.addEventListener('loadeddata', () => {
+        if (!cardEl.classList.contains('is-interactive') && !studioCompId) {
+          videoEl.play().catch(() => bindVideoAutoplayUnlock());
+        }
+      });
+      videoEl.addEventListener('ended', () => {
+        if (!cardEl.classList.contains('is-interactive') && !studioCompId) {
+          videoEl.currentTime = 0;
+          videoEl.play().catch(() => {});
+        }
+      });
+    }
+
     const src = videoEl.getAttribute('data-video-src');
     if (src && !videoEl.getAttribute('src')) {
       videoEl.src = src;
     }
     if (videoEl.getAttribute('src')) {
-      videoEl.muted = true;
-      videoEl.loop = true;
-      videoEl.play().catch(() => {});
+      const p = videoEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => bindVideoAutoplayUnlock());
+      }
     }
   }
 
