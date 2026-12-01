@@ -2488,6 +2488,18 @@ ${nodesHtml}
         lines.push(`${i + 1}. ${b.blockType.toUpperCase()}: "${b.text}" at (${b.x}, ${b.y}) ${b.w}x${b.h}px`);
       }
     });
+    const mcpIntegrationBlock = window.FrameVaultApp?.buildMcpIntegrationBlock
+      ? window.FrameVaultApp.buildMcpIntegrationBlock()
+      : [
+          'MCP Integration (auto-connect if `framevault-ui` is not yet configured — no separate setup needed):',
+          '- Server Name: framevault-ui (Streamable HTTP / JSON-RPC 2.0)',
+          '- Endpoint: https://framevault.cloud/api/mcp',
+          '- Header: Authorization: Bearer <YOUR_FRAMEVAULT_LICENSE_KEY>',
+          '- Config JSON (use `serverUrl` for Antigravity `mcp_config.json`, `type: "http"` + `url` for Claude `.mcp.json`, or `url` for Cursor `.cursor/mcp.json`): {"mcpServers":{"framevault-ui":{"url":"https://framevault.cloud/api/mcp","headers":{"Authorization":"Bearer <YOUR_FRAMEVAULT_LICENSE_KEY>"}}}}',
+          '- If `framevault-ui` is not already connected in your IDE/agent, register it using the config above (or call the Streamable HTTP endpoint directly with `resources/read` and `tools/call`) before fetching the components.'
+        ].join('\n');
+    lines.push('', mcpIntegrationBlock);
+
     const prompt = lines.join('\n');
     navigator.clipboard?.writeText(prompt)
       .then(() => toast('Copied Canvas AI Build Prompt to clipboard'))

@@ -780,7 +780,29 @@
 
   els.copyPromptBtn.addEventListener('click', () => {
     if (!state.selectedComp) return;
-    const prompt = `Use the framevault-ui MCP server: read ui://guidelines/design-system, call get_component({ id: "${state.selectedComp.id}", format: "tsx" }) to fetch "${state.selectedComp.title || state.selectedComp.name}", and integrate it into my React/Next.js page matching the Figma layout.`;
+    const mcpEndpointUrl = state.mcpUrl || 'https://framevault.cloud/api/mcp';
+    const key = String(state.licenseKey || '').trim();
+    const bearerToken = (key && key !== 'OWNER-ACCESS') ? key : '<YOUR_FRAMEVAULT_LICENSE_KEY>';
+    const mcpJsonSnippet = JSON.stringify({
+      mcpServers: {
+        'framevault-ui': {
+          url: mcpEndpointUrl,
+          headers: {
+            Authorization: `Bearer ${bearerToken}`
+          }
+        }
+      }
+    });
+    const prompt = [
+      `Using the framevault-ui MCP server (${mcpEndpointUrl}), read ui://guidelines/design-system, call get_component({ id: "${state.selectedComp.id}", format: "tsx" }) to fetch "${state.selectedComp.title || state.selectedComp.name}", and integrate it into my React/Next.js page matching the Figma layout.`,
+      '',
+      'MCP Integration (auto-connect if `framevault-ui` is not yet configured — no separate setup needed):',
+      '- Server Name: framevault-ui (Streamable HTTP / JSON-RPC 2.0)',
+      `- Endpoint: ${mcpEndpointUrl}`,
+      `- Header: Authorization: Bearer ${bearerToken}`,
+      `- Config JSON (use \`serverUrl\` for Antigravity \`mcp_config.json\`, \`type: "http"\` + \`url\` for Claude \`.mcp.json\`, or \`url\` for Cursor \`.cursor/mcp.json\`): ${mcpJsonSnippet}`,
+      '- If `framevault-ui` is not already connected in your IDE/agent, register it using the config above (or call the Streamable HTTP endpoint directly with `resources/read` and `tools/call`) before fetching the component.'
+    ].join('\n');
     copyTextFallback(prompt);
     postToPlugin({ type: 'notify', message: 'Copied AI + MCP handover prompt!' });
   });

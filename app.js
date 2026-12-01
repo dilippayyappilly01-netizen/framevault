@@ -4013,9 +4013,51 @@
     return overrides.slice(0, 14);
   }
 
+  function resolveMcpEndpointUrl() {
+    if (mcpInfoCache && mcpInfoCache.remoteMcpUrl) {
+      return mcpInfoCache.remoteMcpUrl;
+    }
+    const origin = (window.location && window.location.origin) || '';
+    const isLocalHost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin);
+    return (!isLocalHost && origin)
+      ? `${origin.replace(/\/$/, '')}/api/mcp`
+      : 'https://framevault.cloud/api/mcp';
+  }
+
+  function resolveMcpBearerToken() {
+    const key = String(accessState.licenseKey || '').trim();
+    if (key && key !== 'OWNER-ACCESS') return key;
+    return '<YOUR_FRAMEVAULT_LICENSE_KEY>';
+  }
+
+  function buildMcpIntegrationBlock() {
+    const mcpEndpointUrl = resolveMcpEndpointUrl();
+    const bearerToken = resolveMcpBearerToken();
+    const mcpJsonSnippet = JSON.stringify({
+      mcpServers: {
+        'framevault-ui': {
+          url: mcpEndpointUrl,
+          headers: {
+            Authorization: `Bearer ${bearerToken}`
+          }
+        }
+      }
+    });
+
+    return [
+      'MCP Integration (auto-connect if `framevault-ui` is not yet configured — no separate setup needed):',
+      '- Server Name: framevault-ui (Streamable HTTP / JSON-RPC 2.0)',
+      `- Endpoint: ${mcpEndpointUrl}`,
+      `- Header: Authorization: Bearer ${bearerToken}`,
+      `- Config JSON (use \`serverUrl\` for Antigravity \`mcp_config.json\`, \`type: "http"\` + \`url\` for Claude \`.mcp.json\`, or \`url\` for Cursor \`.cursor/mcp.json\`): ${mcpJsonSnippet}`,
+      '- If `framevault-ui` is not already connected in your IDE/agent, register it using the config above (or call the Streamable HTTP endpoint directly with `resources/read` and `tools/call`) before fetching the component.'
+    ].join('\n');
+  }
+
   function buildMcpPromptText(comp, options = {}) {
     const mcpId = formatMcpComponentId(comp);
     const framework = String(options.targetFramework || '').trim();
+    const includeMcpIntegration = options.includeMcpIntegration !== false;
     const frameworkArg = framework
       ? `get_component("${mcpId}", { targetFramework: "${framework}" })`
       : `get_component("${mcpId}")`;
@@ -4023,14 +4065,10 @@
       ? `port it cleanly to ${framework}, `
       : `adapt it to my project's framework, `;
 
-    const origin = (window.location && window.location.origin) || '';
-    const isLocalHost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin);
-    const mcpEndpointUrl = (!isLocalHost && origin)
-      ? `${origin.replace(/\/$/, '')}/api/mcp`
-      : 'https://framevault.cloud/api/mcp';
+    const mcpEndpointUrl = resolveMcpEndpointUrl();
 
     const lines = [
-      `Connect to the framevault-ui MCP server at ${mcpEndpointUrl} (Bearer token auth), read ui://guidelines/design-system, call ${frameworkArg} to fetch "${comp.displayTitle}", and follow the returned Remix Prompt to ${frameworkClause}rendering ONLY the pure visual/animated component itself with NO invented headlines, captions, or extra text unless I explicitly ask for text, while preserving 60fps animations.`
+      `Using the framevault-ui MCP server (${mcpEndpointUrl}), read ui://guidelines/design-system, call ${frameworkArg} to fetch "${comp.displayTitle}", and follow the returned Remix Prompt to ${frameworkClause}rendering ONLY the pure visual/animated component itself with NO invented headlines, captions, or extra text unless I explicitly ask for text, while preserving 60fps animations.`
     ];
 
     if (options.includeStudioEdits) {
@@ -4040,6 +4078,11 @@
         lines.push('Preserve these Studio parameter tweaks:');
         overrides.forEach(item => lines.push(`- ${item}`));
       }
+    }
+
+    if (includeMcpIntegration) {
+      lines.push('');
+      lines.push(buildMcpIntegrationBlock());
     }
 
     return lines.join('\n');
@@ -4109,10 +4152,12 @@
     const textarea = document.getElementById('aiPromptTextarea');
     const fwSelect = document.getElementById('aiPromptFramework');
     const editsCheckbox = document.getElementById('aiPromptIncludeEdits');
+    const mcpCheckbox = document.getElementById('aiPromptIncludeMcpIntegration');
     if (!comp || !textarea) return;
     textarea.value = buildMcpPromptText(comp, {
       targetFramework: fwSelect?.value || '',
-      includeStudioEdits: Boolean(editsCheckbox?.checked)
+      includeStudioEdits: Boolean(editsCheckbox?.checked),
+      includeMcpIntegration: mcpCheckbox ? Boolean(mcpCheckbox.checked) : true
     });
   }
 
@@ -4130,10 +4175,12 @@
     const editsWrap = document.getElementById('aiPromptIncludeEditsWrap');
     const editsCheckbox = document.getElementById('aiPromptIncludeEdits');
     const editsLabel = document.getElementById('aiPromptIncludeEditsLabel');
+    const mcpCheckbox = document.getElementById('aiPromptIncludeMcpIntegration');
 
     const mcpId = formatMcpComponentId(comp);
     if (badgeEl) badgeEl.textContent = `framevault-ui · ${mcpId}`;
     if (titleEl) titleEl.textContent = `AI Prompt — ${comp.displayTitle}`;
+    if (mcpCheckbox) mcpCheckbox.checked = true;
 
     const overrides = collectStudioOverrides(comp);
     if (editsCheckbox && editsLabel && editsWrap) {
@@ -4211,6 +4258,10 @@
       if (secPill) secPill.textContent = statusText;
       if (modPill) modPill.textContent = statusText;
       renderMcpIdeConfig(activeMcpIde);
+      syncSectionPromptPreview();
+      if (document.getElementById('aiPromptBackdrop')?.classList.contains('open')) {
+        syncAiPromptModalText();
+      }
     } catch (_) {}
   }
 
@@ -4303,6 +4354,7 @@
       if (e.target && e.target.id === 'aiPromptBackdrop') closeAiPromptModal();
     });
     document.getElementById('aiPromptFramework')?.addEventListener('change', syncAiPromptModalText);
+    document.getElementById('aiPromptIncludeMcpIntegration')?.addEventListener('change', syncAiPromptModalText);
     document.getElementById('aiPromptIncludeEdits')?.addEventListener('change', syncAiPromptModalText);
     document.getElementById('btnCopyAiPromptModal')?.addEventListener('click', (e) => {
       if (!accessState.unlocked) {
@@ -4361,7 +4413,8 @@
     getSections: () => sections,
     getComponentById: (id) => compMap.get(id) || null,
     isCustomized: (id) => customizedSet.has(id),
-    getRuntimeStatePayload: (comp) => getRuntimeStatePayload(comp)
+    getRuntimeStatePayload: (comp) => getRuntimeStatePayload(comp),
+    buildMcpIntegrationBlock: () => buildMcpIntegrationBlock()
   };
 
   // Initialize App

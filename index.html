@@ -699,7 +699,7 @@
       </div>
 
       <p class="ok-mcp-modal-desc" id="aiPromptCompDesc">
-        Paste into <strong>Antigravity</strong>, <strong>Claude Code</strong>, <strong>Cursor</strong>, <strong>Codex</strong>, or <strong>Lovable</strong> with the <code>framevault-ui</code> MCP server connected.
+        Paste directly into <strong>Antigravity</strong>, <strong>Claude Code</strong>, <strong>Cursor</strong>, <strong>Codex</strong>, or <strong>Lovable</strong> — <code>framevault-ui</code> MCP integration details are built right into the prompt so no separate setup is needed.
       </p>
 
       <div class="ok-ai-prompt-controls">
@@ -715,6 +715,11 @@
           </select>
         </div>
 
+        <label class="ok-ai-prompt-check" id="aiPromptIncludeMcpWrap">
+          <input type="checkbox" id="aiPromptIncludeMcpIntegration" checked>
+          <span id="aiPromptIncludeMcpLabel">Include MCP integration setup (auto-connect without separate setup)</span>
+        </label>
+
         <label class="ok-ai-prompt-check" id="aiPromptIncludeEditsWrap">
           <input type="checkbox" id="aiPromptIncludeEdits" checked>
           <span id="aiPromptIncludeEditsLabel">Include current Studio customizations</span>
@@ -723,7 +728,7 @@
 
       <div class="ok-form-group">
         <label for="aiPromptTextarea">Prompt (editable)</label>
-        <textarea id="aiPromptTextarea" class="ok-ai-prompt-textarea" rows="7" spellcheck="false"></textarea>
+        <textarea id="aiPromptTextarea" class="ok-ai-prompt-textarea" rows="10" spellcheck="false"></textarea>
       </div>
 
       <div class="ok-mcp-modal-actions">
