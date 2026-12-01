@@ -309,6 +309,18 @@ function syncLibrary() {
     const secSlug = slugify(item.section);
     const compId = `${secSlug}__${slugify(item.name)}`;
 
+    // Auto-detect a preview video file (.mp4 / .webm) inside a dedicated component folder
+    let detectedVideoPath = '';
+    const isDedicatedCompDir = path.basename(item.htmlFile).toLowerCase() === 'index.html';
+    if (isDedicatedCompDir && fs.existsSync(item.compDir)) {
+      const videoFile = fs.readdirSync(item.compDir)
+        .filter(f => /\.(mp4|webm)$/i.test(f))
+        .sort()[0];
+      if (videoFile) {
+        detectedVideoPath = path.relative(rootDir, path.join(item.compDir, videoFile)).replace(/\\/g, '/');
+      }
+    }
+
     const existing = existingMap.get(relHtmlPath.toLowerCase());
     if (existing) {
       if (existing.htmlSource !== rawHtml) {
@@ -319,6 +331,10 @@ function syncLibrary() {
           existing.controlParameterSet.htmlProperties.documentTitle.value = title;
           existing.controlParameterSet.htmlProperties.documentTitle.defaultValue = title;
         }
+        updated++;
+      }
+      if (detectedVideoPath && (!existing.videoPath || !fs.existsSync(path.join(rootDir, existing.videoPath)))) {
+        existing.videoPath = detectedVideoPath;
         updated++;
       }
       finalComponents.push(existing);
@@ -334,7 +350,7 @@ function syncLibrary() {
         displayTitle: title,
         folderPath: relFolderPath,
         htmlPath: relHtmlPath,
-        videoPath: '',
+        videoPath: detectedVideoPath,
         engine,
         hasImages,
         hasBlueDefault: false,
