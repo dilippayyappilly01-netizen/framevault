@@ -52,7 +52,7 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2'
 };
 
-const PUBLIC_ROOT_FILES = new Set(['/index.html', '/styles.css', '/app.js', '/canvas.js', '/favicon.svg']);
+const PUBLIC_ROOT_FILES = new Set(['/index.html', '/privacy.html', '/styles.css', '/app.js', '/canvas.js', '/favicon.svg']);
 const ALLOWED_DESIGN_ASSET_EXTS = new Set([
   '.jpg',
   '.jpeg',
@@ -2257,7 +2257,12 @@ ${nodesHtml}
         });
       }
 
-      const relPath = safeUrl === '/' ? '/index.html' : safeUrl;
+      const relPath =
+        safeUrl === '/'
+          ? '/index.html'
+          : safeUrl === '/privacy' || safeUrl === '/privacy/'
+            ? '/privacy.html'
+            : safeUrl;
       const normalizedRel = relPath.replace(/\\/g, '/');
 
       // Block dotfiles, traversal, and backend/internal directories & files
