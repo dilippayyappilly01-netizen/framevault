@@ -578,11 +578,6 @@
       topQuickWrap.innerHTML = sections
         .map(sec => `<button type="button" class="ok-top-link ${activeSection === sec.id ? 'active' : ''}" data-quick-sec="${escapeHtml(sec.id)}">${escapeHtml(formatSectionLabel(sec.name))}</button>`)
         .join('');
-      topQuickWrap.querySelectorAll('.ok-top-link[data-quick-sec]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          navigateToGallerySection(btn.getAttribute('data-quick-sec') || 'all', btn);
-        });
-      });
     }
   }
 
@@ -787,6 +782,8 @@
   let galleryRemainingCount = 0;
   let gallerySentinelObserver = null;
   let galleryDelegationBound = false;
+  let suppressGalleryAutoLoadUntil = 0;
+  let pendingNavScrollTimer = null;
 
   function disconnectGallerySentinel() {
     if (gallerySentinelObserver) {
@@ -874,6 +871,7 @@
 
       if ('IntersectionObserver' in window) {
         gallerySentinelObserver = new IntersectionObserver((entries) => {
+          if (Date.now() < suppressGalleryAutoLoadUntil) return;
           if (entries[0]?.isIntersecting) {
             appendNextGalleryBatch();
           }
@@ -2093,21 +2091,51 @@
     });
   }
 
-  function scrollToElementWithOffset(el, extraOffset = 18) {
-    if (!el) return;
-    const topbarH = document.querySelector('.ok-topbar')?.getBoundingClientRect().height || 64;
+  function closeTransientOverlaysForNav() {
+    if (studioCompId) closeStudio();
+    document.getElementById('directoryBackdrop')?.classList.remove('open');
+    document.getElementById('mcpBackdrop')?.classList.remove('open');
+    document.getElementById('checkoutBackdrop')?.classList.remove('open');
+    document.getElementById('authBackdrop')?.classList.remove('open');
+    document.getElementById('aiPromptBackdrop')?.classList.remove('open');
+    document.getElementById('figmaBackdrop')?.classList.remove('open');
+  }
+
+  function getStickyHeaderOffset(extraOffset = 18) {
+    const topbarH = document.querySelector('.ok-topbar')?.getBoundingClientRect().height || 56;
     const catbarEl = document.querySelector('.ok-catbar');
     const catbarH = catbarEl && getComputedStyle(catbarEl).position === 'sticky'
       ? catbarEl.getBoundingClientRect().height
       : 0;
-    const offset = topbarH + catbarH + extraOffset;
-    const targetTop = el.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    return topbarH + catbarH + extraOffset;
+  }
+
+  function scrollToElementWithOffset(el, extraOffset = 18, settleCorrect = false) {
+    if (!el) return;
+    if (pendingNavScrollTimer) {
+      clearTimeout(pendingNavScrollTimer);
+      pendingNavScrollTimer = null;
+    }
+    const offset = getStickyHeaderOffset(extraOffset);
+    const targetTop = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset);
+    window.scrollTo({ top: targetTop, behavior: 'smooth' });
+
+    if (settleCorrect) {
+      pendingNavScrollTimer = setTimeout(() => {
+        pendingNavScrollTimer = null;
+        const freshOffset = getStickyHeaderOffset(extraOffset);
+        const currentTop = el.getBoundingClientRect().top;
+        if (Math.abs(currentTop - freshOffset) > 28) {
+          const correctedTop = Math.max(0, currentTop + window.scrollY - freshOffset);
+          window.scrollTo({ top: correctedTop, behavior: 'smooth' });
+        }
+      }, 450);
+    }
   }
 
   function navigateToGallerySection(secId = 'all', activeBtn = null) {
-    if (studioCompId) closeStudio();
-    document.getElementById('directoryBackdrop')?.classList.remove('open');
+    closeTransientOverlaysForNav();
+    suppressGalleryAutoLoadUntil = Date.now() + 900;
     activeSection = secId || 'all';
     if (searchQuery) {
       searchQuery = '';
@@ -2117,6 +2145,15 @@
       showOnlyModified = false;
       document.getElementById('btnFilterModified')?.classList.remove('active');
     }
+    if (activeEngine !== 'ALL' && activeSection !== 'all') {
+      const hasMatchInSection = components.some(c => c.section === activeSection && c.engine === activeEngine);
+      if (!hasMatchInSection) {
+        activeEngine = 'ALL';
+        document.querySelectorAll('[data-engine-filter]').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-engine-filter') === 'ALL');
+        });
+      }
+    }
     renderNavigation();
     renderGallery();
     const matchedTopBtn = activeBtn ||
@@ -2124,24 +2161,31 @@
         ? document.getElementById('btnHomeTop')
         : document.querySelector(`#topNavLinks .ok-top-link[data-quick-sec="${CSS.escape(activeSection)}"]`));
     if (matchedTopBtn) setActiveTopNavLink(matchedTopBtn);
-    const targetEl = mainSectionsContainer?.querySelector('.ok-section-block') || mainSectionsContainer;
-    if (targetEl) {
-      requestAnimationFrame(() => scrollToElementWithOffset(targetEl, 18));
-    }
+    requestAnimationFrame(() => {
+      const targetEl = (activeSection !== 'all' && document.getElementById(`section-${activeSection}`)) ||
+        mainSectionsContainer?.querySelector('.ok-section-block') ||
+        mainSectionsContainer;
+      if (targetEl) {
+        scrollToElementWithOffset(targetEl, 18, true);
+      }
+    });
   }
 
   function navigateToPageSection(sectionId, navBtnId) {
-    if (studioCompId) closeStudio();
-    document.getElementById('directoryBackdrop')?.classList.remove('open');
+    closeTransientOverlaysForNav();
+    suppressGalleryAutoLoadUntil = Date.now() + 2000;
     const navBtn = navBtnId ? document.getElementById(navBtnId) : null;
     if (navBtn) setActiveTopNavLink(navBtn);
     const el = document.getElementById(sectionId);
-    if (el) scrollToElementWithOffset(el, 20);
+    if (el) {
+      requestAnimationFrame(() => scrollToElementWithOffset(el, 20, true));
+    }
   }
 
   function goHome(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    if (studioCompId) closeStudio();
+    closeTransientOverlaysForNav();
+    suppressGalleryAutoLoadUntil = Date.now() + 900;
     activeSection = 'all';
     activeEngine = 'ALL';
     showOnlyModified = false;
@@ -2155,7 +2199,7 @@
     renderGallery();
     setActiveTopNavLink(document.getElementById('btnHomeTop'));
     if (e && e.currentTarget && e.currentTarget.id === 'btnHomeTop' && mainSectionsContainer) {
-      requestAnimationFrame(() => scrollToElementWithOffset(mainSectionsContainer, 18));
+      requestAnimationFrame(() => scrollToElementWithOffset(mainSectionsContainer, 18, true));
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -2622,11 +2666,11 @@
       showToast('HTML downloads locked on this device');
     });
 
-    // Topbar Quick Section Navigation Links (fallback for static initial buttons)
-    document.querySelectorAll('.ok-top-link[data-quick-sec]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        navigateToGallerySection(btn.getAttribute('data-quick-sec') || 'all', btn);
-      });
+    // Topbar Quick Section Navigation Links (single delegated listener covers static + dynamic buttons)
+    document.getElementById('topNavLinks')?.addEventListener('click', (e) => {
+      const quickBtn = e.target.closest('.ok-top-link[data-quick-sec]');
+      if (!quickBtn) return;
+      navigateToGallerySection(quickBtn.getAttribute('data-quick-sec') || 'all', quickBtn);
     });
 
     // Topbar Search Focus Button & Open Featured Studio CTA
@@ -2640,9 +2684,10 @@
       if (components.length > 0) openStudio(components[0].id);
     });
 
-    // 21st.dev Light / Dark Theme Toggle (default Crisp Light)
+    // Light / Dark Theme Toggle (default Dark)
     document.getElementById('btnThemeToggle')?.addEventListener('click', () => {
       const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('fv_theme', isDark ? 'dark' : 'light'); } catch (_) {}
       showToast(isDark ? 'Switched to dark theme' : 'Switched to light theme');
     });
 
