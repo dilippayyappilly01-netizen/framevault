@@ -4020,3 +4020,10 @@ a.ok-cb-card-link:hover {
   border-color: var(--accent-primary);
   color: var(--accent-primary);
 }
+
+#mainSectionsContainer,
+#canvasSection,
+#mcpSection,
+#pricingSection {
+  scroll-margin-top: 150px;
+}

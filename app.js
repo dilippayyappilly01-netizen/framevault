@@ -564,21 +564,23 @@
     const heroStatsEl = document.getElementById('heroStatsPills');
     if (heroStatsEl) {
       heroStatsEl.innerHTML = sections
-        .map(sec => `<div class="ok-stat-pill"><span class="ok-stat-num">${sec.count}</span><span class="ok-stat-label">${escapeHtml(formatSectionLabel(sec.name))}</span></div>`)
+        .map(sec => `<button type="button" class="ok-stat-pill" data-quick-sec="${escapeHtml(sec.id)}" style="cursor:pointer;"><span class="ok-stat-num">${sec.count}</span><span class="ok-stat-label">${escapeHtml(formatSectionLabel(sec.name))}</span></button>`)
         .join('');
+      heroStatsEl.querySelectorAll('[data-quick-sec]').forEach(pill => {
+        pill.addEventListener('click', () => {
+          navigateToGallerySection(pill.getAttribute('data-quick-sec') || 'all');
+        });
+      });
     }
 
     const topQuickWrap = document.getElementById('topQuickSecWrap');
     if (topQuickWrap) {
       topQuickWrap.innerHTML = sections
-        .map(sec => `<button class="ok-top-link ${activeSection === sec.id ? 'active' : ''}" data-quick-sec="${escapeHtml(sec.id)}">${escapeHtml(formatSectionLabel(sec.name))}</button>`)
+        .map(sec => `<button type="button" class="ok-top-link ${activeSection === sec.id ? 'active' : ''}" data-quick-sec="${escapeHtml(sec.id)}">${escapeHtml(formatSectionLabel(sec.name))}</button>`)
         .join('');
       topQuickWrap.querySelectorAll('.ok-top-link[data-quick-sec]').forEach(btn => {
         btn.addEventListener('click', () => {
-          activeSection = btn.getAttribute('data-quick-sec') || 'all';
-          renderNavigation();
-          renderGallery();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          navigateToGallerySection(btn.getAttribute('data-quick-sec') || 'all', btn);
         });
       });
     }
@@ -2085,7 +2087,60 @@
   // ========================================================================
   // HOME ACTION & GLOBAL EVENT LISTENERS
   // ========================================================================
-  function goHome() {
+  function setActiveTopNavLink(targetBtn) {
+    document.querySelectorAll('#topNavLinks .ok-top-link').forEach(btn => {
+      btn.classList.toggle('active', btn === targetBtn);
+    });
+  }
+
+  function scrollToElementWithOffset(el, extraOffset = 18) {
+    if (!el) return;
+    const topbarH = document.querySelector('.ok-topbar')?.getBoundingClientRect().height || 64;
+    const catbarEl = document.querySelector('.ok-catbar');
+    const catbarH = catbarEl && getComputedStyle(catbarEl).position === 'sticky'
+      ? catbarEl.getBoundingClientRect().height
+      : 0;
+    const offset = topbarH + catbarH + extraOffset;
+    const targetTop = el.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+  }
+
+  function navigateToGallerySection(secId = 'all', activeBtn = null) {
+    if (studioCompId) closeStudio();
+    document.getElementById('directoryBackdrop')?.classList.remove('open');
+    activeSection = secId || 'all';
+    if (searchQuery) {
+      searchQuery = '';
+      if (searchInput) searchInput.value = '';
+    }
+    if (showOnlyModified) {
+      showOnlyModified = false;
+      document.getElementById('btnFilterModified')?.classList.remove('active');
+    }
+    renderNavigation();
+    renderGallery();
+    const matchedTopBtn = activeBtn ||
+      (activeSection === 'all'
+        ? document.getElementById('btnHomeTop')
+        : document.querySelector(`#topNavLinks .ok-top-link[data-quick-sec="${CSS.escape(activeSection)}"]`));
+    if (matchedTopBtn) setActiveTopNavLink(matchedTopBtn);
+    const targetEl = mainSectionsContainer?.querySelector('.ok-section-block') || mainSectionsContainer;
+    if (targetEl) {
+      requestAnimationFrame(() => scrollToElementWithOffset(targetEl, 18));
+    }
+  }
+
+  function navigateToPageSection(sectionId, navBtnId) {
+    if (studioCompId) closeStudio();
+    document.getElementById('directoryBackdrop')?.classList.remove('open');
+    const navBtn = navBtnId ? document.getElementById(navBtnId) : null;
+    if (navBtn) setActiveTopNavLink(navBtn);
+    const el = document.getElementById(sectionId);
+    if (el) scrollToElementWithOffset(el, 20);
+  }
+
+  function goHome(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (studioCompId) closeStudio();
     activeSection = 'all';
     activeEngine = 'ALL';
@@ -2098,7 +2153,12 @@
     document.getElementById('btnFilterModified')?.classList.remove('active');
     renderNavigation();
     renderGallery();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setActiveTopNavLink(document.getElementById('btnHomeTop'));
+    if (e && e.currentTarget && e.currentTarget.id === 'btnHomeTop' && mainSectionsContainer) {
+      requestAnimationFrame(() => scrollToElementWithOffset(mainSectionsContainer, 18));
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   function initGlobalListeners() {
@@ -2112,9 +2172,7 @@
       navSectionsEl.addEventListener('click', (e) => {
         const btn = e.target.closest('.ok-nav-pill');
         if (!btn) return;
-        activeSection = btn.getAttribute('data-sec');
-        renderNavigation();
-        renderGallery();
+        navigateToGallerySection(btn.getAttribute('data-sec') || 'all');
       });
     }
 
@@ -2129,10 +2187,7 @@
         }
         const secBtn = e.target.closest('.ok-sidebar-item');
         if (secBtn) {
-          activeSection = secBtn.getAttribute('data-sec');
-          renderNavigation();
-          renderGallery();
-          document.getElementById('directoryBackdrop')?.classList.remove('open');
+          navigateToGallerySection(secBtn.getAttribute('data-sec') || 'all');
         }
       });
     }
@@ -2387,12 +2442,12 @@
     // Website Design Canvas Navigation Binding
     document.getElementById('btnNavCanvas')?.addEventListener('click', () => {
       trackAnalyticsEvent('canvas_open', 'canvas');
-      document.getElementById('canvasSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      navigateToPageSection('canvasSection', 'btnNavCanvas');
     });
 
     // MCP Server + Skill UI Navigation & Modal Bindings
     document.getElementById('btnNavMcp')?.addEventListener('click', () => {
-      document.getElementById('mcpSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      navigateToPageSection('mcpSection', 'btnNavMcp');
     });
     document.getElementById('btnOpenMcpModal')?.addEventListener('click', () => {
       document.getElementById('mcpBackdrop')?.classList.add('open');
@@ -2407,19 +2462,19 @@
     });
     document.getElementById('btnJumpMcpSection')?.addEventListener('click', () => {
       document.getElementById('mcpBackdrop')?.classList.remove('open');
-      document.getElementById('mcpSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      navigateToPageSection('mcpSection', 'btnNavMcp');
     });
 
     // Pricing Navigation & Checkout Modal Bindings
     document.getElementById('btnNavPricing')?.addEventListener('click', () => {
-      document.getElementById('pricingSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      navigateToPageSection('pricingSection', 'btnNavPricing');
     });
     document.getElementById('btnFreeBrowseScroll')?.addEventListener('click', () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateToGallerySection('all');
     });
     document.getElementById('btnHeaderPricingCta')?.addEventListener('click', () => {
       if (accessState.unlocked) {
-        document.getElementById('pricingSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        navigateToPageSection('pricingSection', 'btnNavPricing');
       } else {
         openCheckoutModal();
       }
@@ -2567,13 +2622,10 @@
       showToast('HTML downloads locked on this device');
     });
 
-    // Topbar Quick Section Navigation Links
+    // Topbar Quick Section Navigation Links (fallback for static initial buttons)
     document.querySelectorAll('.ok-top-link[data-quick-sec]').forEach(btn => {
       btn.addEventListener('click', () => {
-        activeSection = btn.getAttribute('data-quick-sec') || 'all';
-        renderNavigation();
-        renderGallery();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateToGallerySection(btn.getAttribute('data-quick-sec') || 'all', btn);
       });
     });
 
