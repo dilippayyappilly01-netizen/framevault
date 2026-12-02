@@ -523,7 +523,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
               Number(session.amount_total) >= config.licensePriceCents
             ) {
               const issued = db.issueLicense({
-                email: session.customer_details?.email || session.customer_email || 'stripe-customer@framevault.dev',
+                email: sessionUser?.email || session.customer_details?.email || session.customer_email || 'stripe-customer@framevault.dev',
                 amountCents: Number(session.amount_total) || config.licensePriceCents,
                 currency: session.currency || 'usd',
                 method: 'stripe',
@@ -547,6 +547,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
       const headers = { 'Cache-Control': 'no-store' };
       if (newCookieHeader) headers['Set-Cookie'] = newCookieHeader;
 
+      const resolvedKey = license ? (license.displayKey || license.licenseKey) : null;
       return sendJson(req, res, config, 200, {
         unlocked: Boolean(license),
         priceCents: config.licensePriceCents,
@@ -559,7 +560,8 @@ function createAppServer(configOverrides = {}, deps = {}) {
         googleAuthConfigured: config.googleAuthConfigured,
         authenticated: Boolean(sessionUser),
         user: toPublicUser(sessionUser),
-        licenseKey: license ? (license.displayKey || license.licenseKey) : null,
+        licenseKey: resolvedKey,
+        enablingKey: resolvedKey,
         email: license ? license.email : (sessionUser ? sessionUser.email : null),
         method: license ? license.method : null
       }, headers);
@@ -684,20 +686,28 @@ function createAppServer(configOverrides = {}, deps = {}) {
         return sendJson(req, res, config, 400, { error: 'Enter a valid 3 or 4 digit CVC.' });
       }
 
-      const { license } = db.issueLicense({
+      const issued = db.issueLicense({
         email,
         amountCents: config.licensePriceCents,
-        currency: 'usd',
+        currency: String(config.licenseCurrency || 'usd').toLowerCase(),
         method: 'demo-card',
         externalId: null
       });
+      const { license } = issued;
+      let emailSent = false;
+      if (issued.created && config.resendApiKey) {
+        const emailResult = await sendLicenseReceiptEmail(config, license).catch(() => ({ sent: false }));
+        emailSent = Boolean(emailResult?.sent);
+      }
       const cookie = buildAccessCookieHeader(license.licenseKey, req, config, db.signingSecret);
 
       return sendJson(req, res, config, 200, {
         unlocked: true,
         price: config.licensePriceDisplay,
         licenseKey: license.licenseKey,
+        enablingKey: license.licenseKey,
         email: license.email,
+        emailSent,
         method: license.method
       }, { 'Set-Cookie': cookie });
     }
@@ -783,9 +793,23 @@ function createAppServer(configOverrides = {}, deps = {}) {
           paymentIntentId: paymentId
         });
         license = issued.license;
-        if (issued.created) {
-          sendLicenseReceiptEmail(config, license).catch(() => {});
+        let emailSent = false;
+        if (issued.created && config.resendApiKey) {
+          const emailResult = await sendLicenseReceiptEmail(config, license).catch(() => ({ sent: false }));
+          emailSent = Boolean(emailResult?.sent);
         }
+
+        const cookie = buildAccessCookieHeader(license.licenseKey, req, config, db.signingSecret);
+        return sendJson(req, res, config, 200, {
+          unlocked: true,
+          price: config.licensePriceDisplay,
+          currency: config.licenseCurrency,
+          licenseKey: license.licenseKey,
+          enablingKey: license.licenseKey,
+          email: license.email,
+          emailSent,
+          method: license.method
+        }, { 'Set-Cookie': cookie });
       }
 
       const cookie = buildAccessCookieHeader(license.licenseKey, req, config, db.signingSecret);
@@ -794,7 +818,9 @@ function createAppServer(configOverrides = {}, deps = {}) {
         price: config.licensePriceDisplay,
         currency: config.licenseCurrency,
         licenseKey: license.licenseKey,
+        enablingKey: license.licenseKey,
         email: license.email,
+        emailSent: false,
         method: license.method
       }, { 'Set-Cookie': cookie });
     }

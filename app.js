@@ -121,6 +121,7 @@
   let authModalMode = 'signin';
   let pendingPaidAction = null;
   let pendingPostAuthAction = null;
+  let pendingPostKeyAction = null;
   let sourceFetchTimer = null;
   let sourceFetchSeq = 0;
 
@@ -2239,9 +2240,12 @@
         const mcpEl = document.getElementById('mcpBackdrop');
         const checkoutEl = document.getElementById('checkoutBackdrop');
         const authEl = document.getElementById('authBackdrop');
+        const licenseKeyEl = document.getElementById('licenseKeyBackdrop');
         const accountDd = document.getElementById('accountDropdown');
         if (accountDd?.classList.contains('open')) {
           closeAccountDropdown();
+        } else if (licenseKeyEl?.classList.contains('open')) {
+          closeLicenseKeyModal();
         } else if (authEl?.classList.contains('open')) {
           closeAuthModal();
         } else if (figmaEl?.classList.contains('open')) {
@@ -2593,6 +2597,32 @@
     document.getElementById('btnAccountUpgrade')?.addEventListener('click', () => {
       closeAccountDropdown();
       openCheckoutModal(null, 'buy');
+    });
+    document.getElementById('btnViewEnablingKey')?.addEventListener('click', () => {
+      closeAccountDropdown();
+      if (accessState.licenseKey) {
+        openLicenseKeyModal({
+          licenseKey: accessState.licenseKey,
+          email: accessState.email || accessState.user?.email || '',
+          emailSent: false
+        });
+      }
+    });
+    document.getElementById('btnCopyAccountKey')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      copyEnablingKeyToClipboard(accessState.licenseKey, e.currentTarget);
+    });
+    document.getElementById('btnCopyPricingKey')?.addEventListener('click', (e) => {
+      copyEnablingKeyToClipboard(accessState.licenseKey, e.currentTarget);
+    });
+    document.getElementById('btnCopyIssuedKey')?.addEventListener('click', (e) => {
+      const keyText = document.getElementById('issuedKeyValue')?.textContent || accessState.licenseKey;
+      copyEnablingKeyToClipboard(keyText, e.currentTarget);
+    });
+    document.getElementById('btnCloseLicenseKeyModal')?.addEventListener('click', closeLicenseKeyModal);
+    document.getElementById('btnDoneIssuedKey')?.addEventListener('click', closeLicenseKeyModal);
+    document.getElementById('licenseKeyBackdrop')?.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'licenseKeyBackdrop') closeLicenseKeyModal();
     });
     document.getElementById('btnSignOut')?.addEventListener('click', handleSignOut);
     document.getElementById('btnResendLicenseEmail')?.addEventListener('click', handleResendLicenseEmail);
@@ -3047,6 +3077,9 @@
     const ddEmailEl = document.getElementById('accountDdEmail');
     const ddProviderEl = document.getElementById('accountDdProvider');
     const ddLicenseEl = document.getElementById('accountDdLicenseStatus');
+    const ddKeyWrap = document.getElementById('accountDdKeyWrap');
+    const ddKeyText = document.getElementById('accountDdKeyText');
+    const viewKeyBtn = document.getElementById('btnViewEnablingKey');
     const upgradeBtn = document.getElementById('btnAccountUpgrade');
 
     if (signInBtn) signInBtn.style.display = user ? 'none' : '';
@@ -3085,6 +3118,14 @@
     if (ddLicenseEl) {
       ddLicenseEl.textContent = accessState.unlocked ? 'All-Access Pass Active' : 'Free Tier';
       ddLicenseEl.classList.toggle('unlocked', Boolean(accessState.unlocked));
+    }
+    const activeKey = accessState.unlocked ? (accessState.enablingKey || accessState.licenseKey || '') : '';
+    if (ddKeyWrap && ddKeyText) {
+      ddKeyWrap.style.display = activeKey ? 'flex' : 'none';
+      ddKeyText.textContent = activeKey;
+    }
+    if (viewKeyBtn) {
+      viewKeyBtn.style.display = activeKey ? '' : 'none';
     }
     if (upgradeBtn) {
       upgradeBtn.style.display = accessState.unlocked ? 'none' : '';
@@ -3253,7 +3294,16 @@
         syncAccessUI();
         if (sid && accessState.unlocked) {
           window.history.replaceState({}, document.title, window.location.pathname);
-          showToast('HTML downloads unlocked across all 50 components!');
+          const issuedKey = accessState.enablingKey || accessState.licenseKey;
+          if (issuedKey) {
+            openLicenseKeyModal({
+              licenseKey: issuedKey,
+              email: accessState.email || accessState.user?.email || '',
+              emailSent: Boolean(accessState.emailConfigured)
+            });
+          } else {
+            showToast('HTML downloads unlocked across all components!');
+          }
         } else if (authStatus === 'google_success') {
           window.history.replaceState({}, document.title, window.location.pathname);
           const who = accessState.user?.name || accessState.user?.email || 'your Google account';
@@ -3341,6 +3391,59 @@
   function closeCheckoutModal() {
     document.getElementById('checkoutBackdrop')?.classList.remove('open');
     pendingPaidAction = null;
+  }
+
+  async function copyEnablingKeyToClipboard(key, btnEl = null) {
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) return;
+    try {
+      await navigator.clipboard.writeText(cleanKey);
+      showToast('Enabling key copied to clipboard');
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = 'Copied!';
+        setTimeout(() => {
+          btnEl.textContent = orig;
+        }, 1600);
+      }
+    } catch (_) {
+      showToast(`Enabling key: ${cleanKey}`);
+    }
+  }
+
+  function openLicenseKeyModal({ licenseKey, email = '', emailSent = false, onContinue = null } = {}) {
+    const key = String(licenseKey || '').trim();
+    if (!key) {
+      if (typeof onContinue === 'function') onContinue();
+      return;
+    }
+    pendingPostKeyAction = typeof onContinue === 'function' ? onContinue : null;
+    const keyEl = document.getElementById('issuedKeyValue');
+    const noteEl = document.getElementById('issuedKeyEmailNote');
+    const doneBtn = document.getElementById('btnDoneIssuedKey');
+    if (keyEl) keyEl.textContent = key;
+    if (noteEl) {
+      if (emailSent && email) {
+        noteEl.textContent = `A copy of your enabling key has also been emailed to ${email} and saved to your account.`;
+        noteEl.style.display = 'block';
+      } else if (email) {
+        noteEl.textContent = `Linked to ${email}. You can also copy this enabling key anytime from your account menu.`;
+        noteEl.style.display = 'block';
+      } else {
+        noteEl.style.display = 'none';
+      }
+    }
+    if (doneBtn) {
+      doneBtn.textContent = pendingPostKeyAction ? 'Continue' : 'Done';
+    }
+    document.getElementById('licenseKeyBackdrop')?.classList.add('open');
+  }
+
+  function closeLicenseKeyModal() {
+    document.getElementById('licenseKeyBackdrop')?.classList.remove('open');
+    const cb = pendingPostKeyAction;
+    pendingPostKeyAction = null;
+    if (typeof cb === 'function') cb();
   }
 
   let razorpaySdkPromise = null;
@@ -3453,8 +3556,14 @@
               const callback = pendingPaidAction;
               closeCheckoutModal();
               syncAccessUI();
-              showToast(`Paid ${accessState.price || ''} · HTML downloads & source unlocked!`);
-              if (typeof callback === 'function') callback();
+              await reloadLibraryFromServer();
+              showToast(`Paid ${accessState.price || ''} · Enabling key issued!`);
+              openLicenseKeyModal({
+                licenseKey: verifyData.enablingKey || verifyData.licenseKey,
+                email: verifyData.email || accessState.user?.email || '',
+                emailSent: Boolean(verifyData.emailSent),
+                onContinue: callback
+              });
             } catch (_) {
               showErr('Network error verifying Razorpay payment. Use Restore License if charged.');
             } finally {
@@ -3498,8 +3607,14 @@
       const callback = pendingPaidAction;
       closeCheckoutModal();
       syncAccessUI();
-      showToast(`Paid ${accessState.price || '$4.99'} · HTML downloads & source unlocked!`);
-      if (typeof callback === 'function') callback();
+      await reloadLibraryFromServer();
+      showToast(`Paid ${accessState.price || '$4.99'} · Enabling key issued!`);
+      openLicenseKeyModal({
+        licenseKey: data.enablingKey || data.licenseKey,
+        email: data.email || accessState.user?.email || '',
+        emailSent: Boolean(data.emailSent),
+        onContinue: callback
+      });
     } catch (_) {
       showErr('Network error verifying payment. Please try again.');
     } finally {

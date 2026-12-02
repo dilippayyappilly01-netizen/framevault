@@ -83,6 +83,14 @@
               <span class="ok-account-dd-badge" id="accountDdProvider">Email account</span>
             </div>
             <div class="ok-account-dd-status" id="accountDdLicenseStatus">Free Tier</div>
+            <div class="ok-account-dd-key-wrap" id="accountDdKeyWrap" style="display:none;">
+              <div class="ok-account-dd-key-label">Enabling Key</div>
+              <div class="ok-account-dd-key-row">
+                <code class="ok-account-dd-key-code" id="accountDdKeyText"></code>
+                <button type="button" class="ok-account-dd-copy-btn" id="btnCopyAccountKey" title="Copy enabling key">Copy</button>
+              </div>
+            </div>
+            <button type="button" class="ok-account-dd-item" id="btnViewEnablingKey" role="menuitem" style="display:none;">View Enabling Key</button>
             <button type="button" class="ok-account-dd-item" id="btnAccountUpgrade" role="menuitem">Get All-Access Pass</button>
             <button type="button" class="ok-account-dd-item ok-account-dd-danger" id="btnSignOut" role="menuitem">Sign out</button>
           </div>
@@ -459,6 +467,7 @@
           </div>
           <div class="ok-license-meta" id="pricingLicenseMeta" style="display:none;">
             <span id="pricingLicenseKeyText"></span>
+            <button type="button" class="ok-link-muted" id="btnCopyPricingKey">Copy key</button>
             <button type="button" class="ok-link-muted" id="btnRelockDemo">Lock access</button>
           </div>
         </div>
@@ -853,6 +862,35 @@
           Signing in with the email you purchased with automatically restores your All-Access Pass.
         </p>
       </form>
+    </div>
+  </div>
+
+  <!-- ENABLING / LICENSE KEY CONFIRMATION MODAL -->
+  <div class="ok-checkout-backdrop" id="licenseKeyBackdrop" role="dialog" aria-modal="true" aria-labelledby="licenseKeyModalTitle">
+    <div class="ok-checkout-modal ok-license-key-modal">
+      <div class="ok-checkout-header">
+        <div>
+          <span class="ok-pill-pro">All-Access Unlocked</span>
+          <h3 class="ok-checkout-title" id="licenseKeyModalTitle">Your Enabling Key</h3>
+        </div>
+        <button type="button" class="ok-icon-btn" id="btnCloseLicenseKeyModal">Close</button>
+      </div>
+
+      <p class="ok-mcp-modal-desc" id="issuedKeySubtitle">
+        Save this enabling key — it unlocks all FrameVault downloads, the Remote MCP server, the Figma Plugin, and license restoration on any device.
+      </p>
+
+      <div class="ok-issued-key-box">
+        <span class="ok-issued-key-label">Enabling / License Key</span>
+        <code class="ok-issued-key-code" id="issuedKeyValue">OK-PRO-XXXX-XXXX-XXXX-XXXX</code>
+      </div>
+
+      <div class="ok-auth-notice" id="issuedKeyEmailNote" style="display:none;"></div>
+
+      <div class="ok-mcp-modal-actions">
+        <button type="button" class="ok-cta-blue" id="btnCopyIssuedKey" style="flex:1;">Copy Enabling Key</button>
+        <button type="button" class="ok-btn-secondary" id="btnDoneIssuedKey">Continue</button>
+      </div>
     </div>
   </div>
 

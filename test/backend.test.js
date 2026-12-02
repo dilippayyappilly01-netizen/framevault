@@ -293,6 +293,7 @@ test('demo checkout unlocks /api/source and /api/export-html in development mode
     assert.equal(payRes.json.unlocked, true);
     assert.equal(payRes.json.email, 'buyer@studio.dev');
     assert.match(payRes.json.licenseKey, /^OK-PRO-/);
+    assert.equal(payRes.json.enablingKey, payRes.json.licenseKey);
 
     const cookie = extractCookie(payRes.headers['set-cookie']);
     assert.ok(cookie.startsWith('ok_access='));
@@ -780,6 +781,7 @@ test('Razorpay mode: disables demo checkout, verifies HMAC payment & webhook, an
     assert.equal(okVerify.json.unlocked, true);
     assert.equal(okVerify.json.method, 'razorpay');
     assert.ok(okVerify.json.licenseKey.startsWith('OK-PRO-'));
+    assert.equal(okVerify.json.enablingKey, okVerify.json.licenseKey);
     const cookieHeader = String(okVerify.headers['set-cookie'] || '').split(';')[0];
     assert.ok(cookieHeader.includes('ok_access='));
 
