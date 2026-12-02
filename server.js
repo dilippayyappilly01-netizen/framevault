@@ -284,14 +284,41 @@ function createAppServer(configOverrides = {}, deps = {}) {
     }
 
     // 1b. User Authentication (Email + Password & Google OAuth 2.0)
+    const FREE_DAILY_COMPONENT_LIMIT = 3;
+
+    function resolveUserDailyUsage(sessionUser, hasLicense) {
+      if (!sessionUser || hasLicense) return null;
+      return db.getDailyUsage(sessionUser.id, FREE_DAILY_COMPONENT_LIMIT);
+    }
+
+    function authorizeSignedInComponentUsage(sessionUser, componentId, actionLabel) {
+      const check = db.checkAndRecordDailyUsage(sessionUser.id, componentId, FREE_DAILY_COMPONENT_LIMIT);
+      if (!check.allowed) {
+        return {
+          allowed: false,
+          status: 402,
+          body: {
+            error: `Daily free limit reached (${FREE_DAILY_COMPONENT_LIMIT}/${FREE_DAILY_COMPONENT_LIMIT} components used today). Upgrade to All-Access Pass (${config.licensePriceDisplay}) for unlimited ${actionLabel}.`,
+            dailyLimitReached: true,
+            dailyUsage: check.usage,
+            priceCents: config.licensePriceCents,
+            price: config.licensePriceDisplay
+          }
+        };
+      }
+      return { allowed: true, dailyUsage: check.usage };
+    }
+
     if (safeUrl === '/api/auth/me' && req.method === 'GET') {
       const user = verifySessionFromRequest(req, db);
       const activeLicenses = user ? db.findActiveLicensesByEmail(user.email) : [];
+      const hasActiveLicense = activeLicenses.length > 0;
       return sendJson(req, res, config, 200, {
         authenticated: Boolean(user),
         user: toPublicUser(user),
         googleAuthConfigured: config.googleAuthConfigured,
-        hasActiveLicense: activeLicenses.length > 0
+        hasActiveLicense,
+        dailyUsage: resolveUserDailyUsage(user, hasActiveLicense)
       }, { 'Cache-Control': 'no-store' });
     }
 
@@ -345,7 +372,8 @@ function createAppServer(configOverrides = {}, deps = {}) {
         {
           authenticated: true,
           user: toPublicUser(user),
-          licenseUnlocked
+          licenseUnlocked,
+          dailyUsage: resolveUserDailyUsage(user, licenseUnlocked)
         },
         { 'Set-Cookie': cookies, 'Cache-Control': 'no-store' }
       );
@@ -398,7 +426,8 @@ function createAppServer(configOverrides = {}, deps = {}) {
         {
           authenticated: true,
           user: toPublicUser(refreshed),
-          licenseUnlocked
+          licenseUnlocked,
+          dailyUsage: resolveUserDailyUsage(refreshed, licenseUnlocked)
         },
         { 'Set-Cookie': cookies, 'Cache-Control': 'no-store' }
       );
@@ -560,6 +589,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
         googleAuthConfigured: config.googleAuthConfigured,
         authenticated: Boolean(sessionUser),
         user: toPublicUser(sessionUser),
+        dailyUsage: resolveUserDailyUsage(sessionUser, Boolean(license)),
         licenseKey: resolvedKey,
         enablingKey: resolvedKey,
         email: license ? license.email : (sessionUser ? sessionUser.email : null),
@@ -1134,12 +1164,15 @@ function createAppServer(configOverrides = {}, deps = {}) {
       }
     }
 
-    // 10. Licensed Clean Source Inspection / Copy HTML (POST /api/source)
+    // 10. Licensed or Signed-In (3/day free) Clean Source Inspection / Copy HTML (POST /api/source)
     if (safeUrl === '/api/source' && req.method === 'POST') {
       const license = verifyLicenseFromRequest(req, db);
-      if (!license) {
+      const sessionUser = license ? null : verifySessionFromRequest(req, db);
+      if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `All-Access Pass (${config.licensePriceDisplay}) required to inspect or copy component HTML.`,
+          error: `Sign in for 3 free components/day or unlock unlimited access (${config.licensePriceDisplay} subscription).`,
+          authSuggested: true,
+          dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
           price: config.licensePriceDisplay
         });
@@ -1156,6 +1189,15 @@ function createAppServer(configOverrides = {}, deps = {}) {
       const comp = catalog.byId.get(String(body.id || ''));
       if (!comp) {
         return sendJson(req, res, config, 404, { error: 'Component not found' });
+      }
+
+      let dailyUsage = null;
+      if (!license && sessionUser) {
+        const authCheck = authorizeSignedInComponentUsage(sessionUser, comp.id, 'source & code access');
+        if (!authCheck.allowed) {
+          return sendJson(req, res, config, authCheck.status, authCheck.body, { 'Cache-Control': 'no-store' });
+        }
+        dailyUsage = authCheck.dailyUsage;
       }
 
       const rawFmt = String(body.format || 'html').trim().toLowerCase();
@@ -1176,21 +1218,25 @@ function createAppServer(configOverrides = {}, deps = {}) {
             tsx: reactOut.tsx,
             html,
             componentName: reactOut.componentName,
-            filename: reactOut.filename
+            filename: reactOut.filename,
+            dailyUsage
           },
           { 'Cache-Control': 'no-store' }
         );
       }
       const filename = `${comp.section}-${comp.name.replace(/\s+/g, '-')}-custom.html`;
-      return sendJson(req, res, config, 200, { format: 'html', code: html, html, filename }, { 'Cache-Control': 'no-store' });
+      return sendJson(req, res, config, 200, { format: 'html', code: html, html, filename, dailyUsage }, { 'Cache-Control': 'no-store' });
     }
 
-    // 11. Licensed Standalone .HTML / React .TSX Export (POST /api/export-html or /api/export-code)
+    // 11. Licensed or Signed-In (3/day free) Standalone .HTML / React .TSX Export (POST /api/export-html or /api/export-code)
     if ((safeUrl === '/api/export-html' || safeUrl === '/api/export-code') && req.method === 'POST') {
       const license = verifyLicenseFromRequest(req, db);
-      if (!license) {
+      const sessionUser = license ? null : verifySessionFromRequest(req, db);
+      if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `All-Access Pass (${config.licensePriceDisplay}) payment required to download component code.`,
+          error: `Sign in for 3 free components/day or unlock unlimited access (${config.licensePriceDisplay} subscription).`,
+          authSuggested: true,
+          dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
           price: config.licensePriceDisplay
         });
@@ -1228,7 +1274,16 @@ function createAppServer(configOverrides = {}, deps = {}) {
         return sendJson(req, res, config, 400, { error: 'Missing component id or HTML payload' });
       }
 
-      db.logExport(license.licenseKey, `${componentId}:${format}`);
+      let dailyUsage = null;
+      if (!license && sessionUser) {
+        const authCheck = authorizeSignedInComponentUsage(sessionUser, componentId, 'component exports');
+        if (!authCheck.allowed) {
+          return sendJson(req, res, config, authCheck.status, authCheck.body, { 'Cache-Control': 'no-store' });
+        }
+        dailyUsage = authCheck.dailyUsage;
+      }
+
+      db.logExport(license ? license.licenseKey : `free-daily:${sessionUser.id}`, `${componentId}:${format}`);
 
       let outContent = html;
       let contentType = 'text/html; charset=utf-8';
@@ -1253,15 +1308,19 @@ function createAppServer(configOverrides = {}, deps = {}) {
         safeFilename = rawName.toLowerCase().endsWith('.html') ? rawName : `${rawName}.html`;
       }
 
-      res.writeHead(
-        200,
-        applySecurityHeaders(req, res, config, {
-          'Content-Type': contentType,
-          'Content-Disposition': `attachment; filename="${safeFilename}"`,
-          'Content-Length': Buffer.byteLength(outContent, 'utf8'),
-          'Cache-Control': 'no-store'
-        })
-      );
+      const exportHeaders = {
+        'Content-Type': contentType,
+        'Content-Disposition': `attachment; filename="${safeFilename}"`,
+        'Content-Length': Buffer.byteLength(outContent, 'utf8'),
+        'Cache-Control': 'no-store'
+      };
+      if (dailyUsage) {
+        exportHeaders['X-Daily-Usage-Used'] = String(dailyUsage.used);
+        exportHeaders['X-Daily-Usage-Remaining'] = String(dailyUsage.remaining);
+        exportHeaders['X-Daily-Usage-Limit'] = String(dailyUsage.limit);
+      }
+
+      res.writeHead(200, applySecurityHeaders(req, res, config, exportHeaders));
       return res.end(outContent);
     }
 
@@ -1599,12 +1658,15 @@ ${nodesHtml}
       return res.end(outHtml);
     }
 
-    // 11B. Licensed Editable Figma Bundle (POST /api/figma — returns editable SVG + Design Tokens JSON)
+    // 11B. Licensed or Signed-In (3/day free) Editable Figma Bundle (POST /api/figma — returns editable SVG + Design Tokens JSON)
     if (safeUrl === '/api/figma' && req.method === 'POST') {
       const license = verifyLicenseFromRequest(req, db);
-      if (!license) {
+      const sessionUser = license ? null : verifySessionFromRequest(req, db);
+      if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `All-Access Pass (${config.licensePriceDisplay}) required to copy or export editable Figma layers.`,
+          error: `Sign in for 3 free components/day or unlock unlimited Figma exports (${config.licensePriceDisplay} subscription).`,
+          authSuggested: true,
+          dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
           price: config.licensePriceDisplay
         });
@@ -1623,21 +1685,33 @@ ${nodesHtml}
         return sendJson(req, res, config, 404, { error: 'Component not found' });
       }
 
+      let dailyUsage = null;
+      if (!license && sessionUser) {
+        const authCheck = authorizeSignedInComponentUsage(sessionUser, comp.id, 'Figma exports');
+        if (!authCheck.allowed) {
+          return sendJson(req, res, config, authCheck.status, authCheck.body, { 'Cache-Control': 'no-store' });
+        }
+        dailyUsage = authCheck.dailyUsage;
+      }
+
       const compiledHtml = compileComponentHtml(comp, body.controlParameterSet || null, { forIframe: false });
       const bundle = buildFigmaBundle(comp, body.controlParameterSet || comp.controlParameterSet, compiledHtml, {
         preset: body.preset || 'desktop',
         includeSwatches: Boolean(body.includeSwatches)
       });
 
-      return sendJson(req, res, config, 200, bundle, { 'Cache-Control': 'no-store' });
+      return sendJson(req, res, config, 200, { ...bundle, dailyUsage }, { 'Cache-Control': 'no-store' });
     }
 
-    // 11C. Licensed Editable Figma Download (POST /api/export-figma — .svg or .figma-tokens.json)
+    // 11C. Licensed or Signed-In (3/day free) Editable Figma Download (POST /api/export-figma — .svg or .figma-tokens.json)
     if (safeUrl === '/api/export-figma' && req.method === 'POST') {
       const license = verifyLicenseFromRequest(req, db);
-      if (!license) {
+      const sessionUser = license ? null : verifySessionFromRequest(req, db);
+      if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `All-Access Pass (${config.licensePriceDisplay}) required to download editable Figma files.`,
+          error: `Sign in for 3 free components/day or unlock unlimited Figma downloads (${config.licensePriceDisplay} subscription).`,
+          authSuggested: true,
+          dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
           price: config.licensePriceDisplay
         });
@@ -1656,6 +1730,15 @@ ${nodesHtml}
         return sendJson(req, res, config, 404, { error: 'Component not found' });
       }
 
+      let dailyUsage = null;
+      if (!license && sessionUser) {
+        const authCheck = authorizeSignedInComponentUsage(sessionUser, comp.id, 'Figma downloads');
+        if (!authCheck.allowed) {
+          return sendJson(req, res, config, authCheck.status, authCheck.body, { 'Cache-Control': 'no-store' });
+        }
+        dailyUsage = authCheck.dailyUsage;
+      }
+
       const format = String(body.format || 'svg').trim().toLowerCase() === 'tokens' ? 'tokens' : 'svg';
       const compiledHtml = compileComponentHtml(comp, body.controlParameterSet || null, { forIframe: false });
       const bundle = buildFigmaBundle(comp, body.controlParameterSet || comp.controlParameterSet, compiledHtml, {
@@ -1663,7 +1746,7 @@ ${nodesHtml}
         includeSwatches: Boolean(body.includeSwatches)
       });
 
-      db.logExport(license.licenseKey, `${comp.id}:figma-${format}`);
+      db.logExport(license ? license.licenseKey : `free-daily:${sessionUser.id}`, `${comp.id}:figma-${format}`);
 
       const rawClientSvg = typeof body.clientSvg === 'string' ? body.clientSvg.trim() : '';
       const useClientSvg =
@@ -1680,15 +1763,19 @@ ${nodesHtml}
       const safeFilename = (format === 'tokens' ? bundle.filenameTokens : bundle.filenameSvg)
         .replace(/[^a-zA-Z0-9._-]/g, '-');
 
-      res.writeHead(
-        200,
-        applySecurityHeaders(req, res, config, {
-          'Content-Type': contentType,
-          'Content-Disposition': `attachment; filename="${safeFilename}"`,
-          'Content-Length': Buffer.byteLength(content, 'utf8'),
-          'Cache-Control': 'no-store'
-        })
-      );
+      const figmaHeaders = {
+        'Content-Type': contentType,
+        'Content-Disposition': `attachment; filename="${safeFilename}"`,
+        'Content-Length': Buffer.byteLength(content, 'utf8'),
+        'Cache-Control': 'no-store'
+      };
+      if (dailyUsage) {
+        figmaHeaders['X-Daily-Usage-Used'] = String(dailyUsage.used);
+        figmaHeaders['X-Daily-Usage-Remaining'] = String(dailyUsage.remaining);
+        figmaHeaders['X-Daily-Usage-Limit'] = String(dailyUsage.limit);
+      }
+
+      res.writeHead(200, applySecurityHeaders(req, res, config, figmaHeaders));
       return res.end(content);
     }
 

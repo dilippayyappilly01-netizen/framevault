@@ -116,6 +116,7 @@
     googleAuthConfigured: false,
     authenticated: false,
     user: null,
+    dailyUsage: null,
     method: null
   };
   let authModalMode = 'signin';
@@ -124,6 +125,62 @@
   let pendingPostKeyAction = null;
   let sourceFetchTimer = null;
   let sourceFetchSeq = 0;
+
+  function canUseComponent(compId = null) {
+    if (accessState.unlocked) return true;
+    if (!accessState.authenticated) return false;
+    const usage = accessState.dailyUsage;
+    if (!usage) return true;
+    if (compId && Array.isArray(usage.componentIds) && usage.componentIds.includes(compId)) {
+      return true;
+    }
+    return Number(usage.remaining) > 0;
+  }
+
+  function applyDailyUsageFromResponse(dailyUsageObj = null, headers = null, compId = null) {
+    if (accessState.unlocked) return;
+    if (dailyUsageObj && typeof dailyUsageObj === 'object') {
+      accessState.dailyUsage = dailyUsageObj;
+      syncAccessUI();
+      return;
+    }
+    if (headers && typeof headers.get === 'function') {
+      const usedHeader = headers.get('X-Daily-Usage-Used');
+      const remHeader = headers.get('X-Daily-Usage-Remaining');
+      const limHeader = headers.get('X-Daily-Usage-Limit');
+      if (usedHeader !== null && remHeader !== null) {
+        const prevIds = Array.isArray(accessState.dailyUsage?.componentIds)
+          ? [...accessState.dailyUsage.componentIds]
+          : [];
+        if (compId && !prevIds.includes(compId)) prevIds.push(compId);
+        accessState.dailyUsage = {
+          limit: Number(limHeader) || 3,
+          used: Number(usedHeader) || prevIds.length,
+          remaining: Math.max(0, Number(remHeader) || 0),
+          componentIds: prevIds
+        };
+        syncAccessUI();
+      }
+    }
+  }
+
+  function promptAccessForComponent(compId, onReady) {
+    if (!accessState.authenticated) {
+      openAuthModal('signin', {
+        notice: `Sign in for 3 free components every day (HTML, React TSX, Framer & Figma), or subscribe (${accessState.price || '$4.99'}/mo) for unlimited access.`,
+        onAuthenticated: () => {
+          if (canUseComponent(compId)) {
+            if (typeof onReady === 'function') onReady();
+          } else {
+            openCheckoutModal(onReady, 'buy');
+          }
+        }
+      });
+      return;
+    }
+    showToast(`Daily free limit reached (3/3 used today) — subscribe (${accessState.price || '$4.99'}/mo) for unlimited components.`);
+    openCheckoutModal(onReady, 'buy');
+  }
 
   // DOM References
   const navSectionsEl = document.getElementById('navSections');
@@ -382,7 +439,7 @@
   }
 
   async function fetchLicensedSource(comp, format = studioCodeFormat) {
-    const fmt = format === 'tsx' ? 'tsx' : 'html';
+    const fmt = format === 'framer' ? 'framer' : format === 'tsx' ? 'tsx' : 'html';
     const res = await fetch('/api/source', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -393,19 +450,30 @@
       })
     });
     if (res.status === 402) {
-      return { locked: true, code: null, html: null, tsx: null, filename: null, format: fmt };
+      const errData = await res.json().catch(() => ({}));
+      if (errData.dailyUsage) applyDailyUsageFromResponse(errData.dailyUsage);
+      return {
+        locked: true,
+        dailyLimitReached: Boolean(errData.dailyLimitReached),
+        code: null,
+        html: null,
+        tsx: null,
+        filename: null,
+        format: fmt
+      };
     }
     if (!res.ok) {
       throw new Error('Unable to compile component source');
     }
     const data = await res.json();
+    if (data.dailyUsage) applyDailyUsageFromResponse(data.dailyUsage);
     return {
       locked: false,
       format: data.format || fmt,
       code: data.code || data.tsx || data.html || '',
       html: data.html || '',
       tsx: data.tsx || '',
-      filename: data.filename || (fmt === 'tsx' ? 'Component.tsx' : 'component.html')
+      filename: data.filename || (fmt === 'framer' ? 'Component.framer.tsx' : fmt === 'tsx' ? 'Component.tsx' : 'component.html')
     };
   }
 
@@ -717,14 +785,17 @@
               ? `<button class="ok-btn-secondary btn-open-images">Images</button>`
               : ''
             }
-            <button class="ok-btn-secondary btn-download-card ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Download standalone .html' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to download standalone .html`}">
-              ${accessState.unlocked ? 'HTML' : `${LOCK_ICON_SVG}<span>HTML</span>`}
+            <button class="ok-btn-secondary btn-download-card ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download standalone .html' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+              ${canUseComponent(comp.id) ? 'HTML' : `${LOCK_ICON_SVG}<span>HTML</span>`}
             </button>
-            <button class="ok-btn-secondary btn-download-tsx ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Download React TypeScript .tsx' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to download React TypeScript .tsx`}">
-              ${accessState.unlocked ? 'TSX' : `${LOCK_ICON_SVG}<span>TSX</span>`}
+            <button class="ok-btn-secondary btn-download-tsx ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download React TypeScript .tsx' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+              ${canUseComponent(comp.id) ? 'TSX' : `${LOCK_ICON_SVG}<span>TSX</span>`}
             </button>
-            <button class="ok-btn-secondary btn-copy-framer ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Copy Framer Code Component (.tsx)' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to copy Framer Code Component`}">
-              ${accessState.unlocked ? 'Framer' : `${LOCK_ICON_SVG}<span>Framer</span>`}
+            <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+              ${canUseComponent(comp.id) ? 'Framer' : `${LOCK_ICON_SVG}<span>Framer</span>`}
+            </button>
+            <button class="ok-btn-secondary btn-open-figma ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Edit in Figma (copy editable SVG layers or design tokens)' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+              ${canUseComponent(comp.id) ? 'Figma' : `${LOCK_ICON_SVG}<span>Figma</span>`}
             </button>
             <button class="ok-btn-secondary btn-card-ai-prompt ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Open AI Remix Prompt (framevault-ui MCP)' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to unlock AI Remix Prompt`}">
               ${accessState.unlocked ? 'AI Prompt' : `${LOCK_ICON_SVG}<span>AI Prompt</span>`}
@@ -1336,15 +1407,23 @@
           : 'Generated Standalone HTML Output';
     }
     const lockOverlay = document.getElementById('studioCodeLockOverlay');
-    if (!accessState.unlocked) {
+    const stagePane = document.getElementById('studioStagePane');
+    const codeVisible = stagePane && (stagePane.classList.contains('mode-code') || stagePane.classList.contains('mode-split'));
+    if (!canUseComponent(comp.id)) {
       if (lockOverlay) lockOverlay.classList.remove('hidden');
       studioCodePre.textContent = (isTsx || isFramer)
-        ? `// All-Access Pass (${accessState.price || '$4.99'}) required to view & download ${isFramer ? 'Framer Code Component' : 'React TypeScript (.tsx)'} source`
-        : `<!-- All-Access Pass (${accessState.price || '$4.99'}) required to view & download HTML source -->`;
+        ? `// Sign in for 3 free components/day or subscribe (${accessState.price || '$4.99'}/mo) for unlimited ${isFramer ? 'Framer Code Component' : 'React TypeScript (.tsx)'} source`
+        : `<!-- Sign in for 3 free components/day or subscribe (${accessState.price || '$4.99'}/mo) for unlimited HTML source -->`;
       return;
     }
 
     if (lockOverlay) lockOverlay.classList.add('hidden');
+    if (!codeVisible && !accessState.unlocked) {
+      studioCodePre.textContent = isTsx || isFramer
+        ? '// Switch to Split or Code view to inspect source (uses 1 of your 3 daily free components).'
+        : '<!-- Switch to Split or Code view to inspect source (uses 1 of your 3 daily free components). -->';
+      return;
+    }
 
     const runFetch = async () => {
       const seq = ++sourceFetchSeq;
@@ -2817,40 +2896,45 @@
 
     const isFramerFormat = studioCodeFormat === 'framer';
     const isTsxFormat = studioCodeFormat === 'tsx';
+    const studioCanUse = canUseComponent(studioCompId);
+    const studioLockHint = accessState.authenticated
+      ? `Daily free limit reached (3/3) — Subscribe (${priceLabel}/mo) for unlimited`
+      : `Sign in for 3 free components/day or subscribe (${priceLabel}/mo) for unlimited`;
+
     const studioDlBtn = document.getElementById('studioDownloadBtn');
     setLockedButtonLabel(
       studioDlBtn,
       isFramerFormat ? 'Download .framer.tsx' : isTsxFormat ? 'Download .tsx' : 'Download .html',
-      unlocked,
+      studioCanUse,
       isFramerFormat ? 'Download Framer Code Component (.framer.tsx)' : isTsxFormat ? 'Download TypeScript + React (.tsx)' : 'Download standalone .html',
-      `Locked — Pay ${priceLabel} to download ${isFramerFormat ? 'Framer Code Component' : isTsxFormat ? 'React .tsx' : 'standalone .html'}`
+      studioLockHint
     );
 
     const studioCopyBtn = document.getElementById('studioCopyBtn');
     setLockedButtonLabel(
       studioCopyBtn,
       isFramerFormat ? 'Copy Framer' : isTsxFormat ? 'Copy TSX' : 'Copy HTML',
-      unlocked,
+      studioCanUse,
       isFramerFormat ? 'Copy customized Framer Code Component (.tsx)' : isTsxFormat ? 'Copy customized React TypeScript (.tsx)' : 'Copy customized HTML',
-      `Locked — Pay ${priceLabel} to copy ${isFramerFormat ? 'Framer' : isTsxFormat ? 'React TSX' : 'HTML'} source`
+      studioLockHint
     );
 
     const studioFramerBtn = document.getElementById('studioFramerBtn');
     setLockedButtonLabel(
       studioFramerBtn,
       'Framer',
-      unlocked,
+      studioCanUse,
       'Copy ready-to-paste Framer Code Component (.tsx) with addPropertyControls',
-      `Locked — Pay ${priceLabel} to copy for Framer`
+      studioLockHint
     );
 
     const studioFigmaBtn = document.getElementById('studioFigmaBtn');
     setLockedButtonLabel(
       studioFigmaBtn,
       'Figma',
-      unlocked,
+      studioCanUse,
       'Edit in Figma (copy editable SVG layers or design tokens)',
-      `Locked — Pay ${priceLabel} to edit in Figma`
+      studioLockHint
     );
 
     const studioAiPromptBtn = document.getElementById('studioMcpPromptBtn');
@@ -2859,16 +2943,16 @@
       'AI Prompt',
       unlocked,
       'Open AI Remix Prompt builder (framevault-ui MCP)',
-      `Locked — Pay ${priceLabel} to unlock AI Remix Prompts & MCP code access`
+      `Locked — Subscribe (${priceLabel}/mo) to unlock AI Remix Prompts & MCP code access`
     );
 
     const studioCodeModeBtn = document.querySelector('[data-stage-mode="code"]');
     setLockedButtonLabel(
       studioCodeModeBtn,
       'Code',
-      unlocked,
+      studioCanUse,
       'View standalone HTML source code',
-      `Locked — Pay ${priceLabel} to inspect HTML source code`
+      studioLockHint
     );
 
     setLockedButtonLabel(
@@ -2997,34 +3081,43 @@
       resendBtn.style.display = accessState.emailConfigured ? 'block' : 'none';
     }
 
-    const accessKey = `${unlocked}:${priceLabel}`;
+    const usageSig = accessState.dailyUsage
+      ? `${accessState.dailyUsage.used}/${accessState.dailyUsage.limit}:${(accessState.dailyUsage.componentIds || []).join(',')}`
+      : 'none';
+    const accessKey = `${unlocked}:${Boolean(accessState.authenticated)}:${usageSig}:${priceLabel}`;
     if (accessKey !== lastSyncedAccessKey) {
       lastSyncedAccessKey = accessKey;
+      const cardLockTip = accessState.authenticated
+        ? `Daily limit reached (3/3 used today) — Subscribe (${priceLabel}/mo) for unlimited`
+        : `Sign in for 3 free components/day or subscribe (${priceLabel}/mo) for unlimited`;
       document.querySelectorAll('.btn-download-card').forEach(btn => {
+        const cid = btn.closest('.ok-card')?.dataset.id || null;
         setLockedButtonLabel(
           btn,
           'HTML',
-          unlocked,
+          canUseComponent(cid),
           'Download standalone .html',
-          `Locked — Pay ${priceLabel} to download standalone .html`
+          cardLockTip
         );
       });
       document.querySelectorAll('.btn-download-tsx').forEach(btn => {
+        const cid = btn.closest('.ok-card')?.dataset.id || null;
         setLockedButtonLabel(
           btn,
           'TSX',
-          unlocked,
+          canUseComponent(cid),
           'Download React TypeScript .tsx',
-          `Locked — Pay ${priceLabel} to download React TypeScript .tsx`
+          cardLockTip
         );
       });
       document.querySelectorAll('.btn-copy-framer').forEach(btn => {
+        const cid = btn.closest('.ok-card')?.dataset.id || null;
         setLockedButtonLabel(
           btn,
           'Framer',
-          unlocked,
+          canUseComponent(cid),
           'Copy Framer Code Component (.tsx)',
-          `Locked — Pay ${priceLabel} to copy Framer Code Component`
+          cardLockTip
         );
       });
       document.querySelectorAll('.btn-card-ai-prompt').forEach(btn => {
@@ -3033,16 +3126,17 @@
           'AI Prompt',
           unlocked,
           'Open AI Remix Prompt (framevault-ui MCP)',
-          `Locked — Pay ${priceLabel} to unlock AI Remix Prompt`
+          `Locked — Subscribe (${priceLabel}/mo) to unlock AI Remix Prompt`
         );
       });
       document.querySelectorAll('.btn-open-figma').forEach(btn => {
+        const cid = btn.closest('.ok-card')?.dataset.id || null;
         setLockedButtonLabel(
           btn,
           'Figma',
-          unlocked,
+          canUseComponent(cid),
           'Edit in Figma (copy editable SVG or design tokens)',
-          `Locked — Pay ${priceLabel} to edit in Figma`
+          cardLockTip
         );
       });
     }
@@ -3116,7 +3210,15 @@
             : 'Email account';
     }
     if (ddLicenseEl) {
-      ddLicenseEl.textContent = accessState.unlocked ? 'All-Access Pass Active' : 'Free Tier';
+      if (accessState.unlocked) {
+        ddLicenseEl.textContent = 'Unlimited Subscription Active';
+      } else if (accessState.dailyUsage) {
+        const rem = Number(accessState.dailyUsage.remaining ?? 0);
+        const lim = Number(accessState.dailyUsage.limit ?? 3);
+        ddLicenseEl.textContent = `Free Tier · ${rem}/${lim} free left today`;
+      } else {
+        ddLicenseEl.textContent = 'Free Tier · 3/3 free left today';
+      }
       ddLicenseEl.classList.toggle('unlocked', Boolean(accessState.unlocked));
     }
     const activeKey = accessState.unlocked ? (accessState.enablingKey || accessState.licenseKey || '') : '';
@@ -3239,6 +3341,7 @@
 
       accessState.authenticated = true;
       accessState.user = data.user || null;
+      accessState.dailyUsage = data.dailyUsage || null;
       if (data.licenseUnlocked) {
         await fetchAccessStatus();
         await reloadLibraryFromServer();
@@ -3277,7 +3380,8 @@
     } catch (_) {}
     accessState.authenticated = false;
     accessState.user = null;
-    syncAuthUI();
+    accessState.dailyUsage = null;
+    syncAccessUI();
     showToast('Signed out.');
   }
 
@@ -3697,8 +3801,8 @@
   async function exportComponentHtml(comp, format = studioCodeFormat) {
     const fmt = format === 'framer' ? 'framer' : format === 'tsx' ? 'tsx' : 'html';
     const liveComp = (comp && compMap.get(comp.id)) || comp;
-    if (!accessState.unlocked || !liveComp || liveComp.locked) {
-      openCheckoutModal(() => exportComponentHtml(liveComp, fmt));
+    if (!liveComp || !canUseComponent(liveComp.id)) {
+      promptAccessForComponent(liveComp?.id, () => exportComponentHtml(liveComp, fmt));
       return;
     }
 
@@ -3727,9 +3831,13 @@
       });
 
       if (res.status === 402) {
-        accessState.unlocked = false;
-        syncAccessUI();
-        openCheckoutModal(() => exportComponentHtml(liveComp, fmt));
+        const errData = await res.json().catch(() => ({}));
+        if (errData.dailyUsage) applyDailyUsageFromResponse(errData.dailyUsage);
+        else {
+          accessState.unlocked = false;
+          syncAccessUI();
+        }
+        promptAccessForComponent(liveComp.id, () => exportComponentHtml(liveComp, fmt));
         return;
       }
       if (!res.ok) {
@@ -3737,6 +3845,7 @@
         return;
       }
 
+      applyDailyUsageFromResponse(null, res.headers, liveComp.id);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -3755,16 +3864,18 @@
   async function copyComponentHtml(comp, format = studioCodeFormat) {
     const fmt = format === 'framer' ? 'framer' : format === 'tsx' ? 'tsx' : 'html';
     const liveComp = (comp && compMap.get(comp.id)) || comp;
-    if (!accessState.unlocked || !liveComp) {
-      openCheckoutModal(() => copyComponentHtml(liveComp, fmt));
+    if (!liveComp || !canUseComponent(liveComp.id)) {
+      promptAccessForComponent(liveComp?.id, () => copyComponentHtml(liveComp, fmt));
       return;
     }
     try {
       const result = await fetchLicensedSource(liveComp, fmt);
       if (result.locked) {
-        accessState.unlocked = false;
-        syncAccessUI();
-        openCheckoutModal(() => copyComponentHtml(liveComp, fmt));
+        if (!result.dailyLimitReached) {
+          accessState.unlocked = false;
+          syncAccessUI();
+        }
+        promptAccessForComponent(liveComp.id, () => copyComponentHtml(liveComp, fmt));
         return;
       }
       const toastMsg = fmt === 'framer'
@@ -4005,17 +4116,21 @@
         if (rect.width < 2 || rect.height < 2) return;
         const dataUrl = renderCanvasToPngDataUrl(cv, bgParsed);
         if (!dataUrl) return;
-        const patId = `fv_canvas_${++patSeq}`;
         const rx = Math.round(parseFloat(cs.borderTopLeftRadius) || 0);
         const op = Number(cs.opacity);
         const opAttr = op < 0.99 ? ` opacity="${op.toFixed(2)}"` : '';
-        defs.push(
-          `    <pattern id="${patId}" patternUnits="objectBoundingBox" width="1" height="1">` +
-          `<image href="${dataUrl}" xlink:href="${dataUrl}" width="${Math.round(rect.width)}" height="${Math.round(rect.height)}" preserveAspectRatio="none" />` +
-          `</pattern>`
-        );
+        const x = Math.round(rect.left);
+        const y = Math.round(rect.top);
+        const cw = Math.round(rect.width);
+        const ch = Math.round(rect.height);
+        let clipAttr = '';
+        if (rx > 0) {
+          const clipId = `fv_clip_cv_${++patSeq}`;
+          defs.push(`    <clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="${rx}" /></clipPath>`);
+          clipAttr = ` clip-path="url(#${clipId})"`;
+        }
         canvasLayers.push(
-          `    <rect id="${sanitizeSvgId(cv.id || `Rendered_Visual_${idx + 1}`, `Rendered_Visual_${idx + 1}`)}" x="${Math.round(rect.left)}" y="${Math.round(rect.top)}" width="${Math.round(rect.width)}" height="${Math.round(rect.height)}"${rx > 0 ? ` rx="${rx}"` : ''} fill="url(#${patId})"${opAttr} />`
+          `    <image id="${sanitizeSvgId(cv.id || `Rendered_Visual_${idx + 1}`, `Rendered_Visual_${idx + 1}`)}" x="${x}" y="${y}" width="${cw}" height="${ch}" href="${dataUrl}" xlink:href="${dataUrl}" preserveAspectRatio="none"${clipAttr}${opAttr} />`
         );
       });
 
@@ -4092,18 +4207,23 @@
         if (tag === 'img') {
           const dataUrl = renderImgElementToDataUrl(el, rect.width, rect.height);
           if (!dataUrl) return;
-          const patId = `fv_img_${++patSeq}`;
+          const imgSeq = ++patSeq;
           const rx = Math.round(parseFloat(cs.borderTopLeftRadius) || parseFloat(win.getComputedStyle(el.parentElement)?.borderTopLeftRadius) || 0);
           const opAttr = opacity < 0.99 ? ` opacity="${opacity.toFixed(2)}"` : '';
-          defs.push(
-            `    <pattern id="${patId}" patternUnits="objectBoundingBox" width="1" height="1">` +
-            `<image href="${dataUrl}" xlink:href="${dataUrl}" width="${Math.round(rect.width)}" height="${Math.round(rect.height)}" preserveAspectRatio="xMidYMid slice" />` +
-            `</pattern>`
-          );
+          const x = Math.round(rect.left);
+          const y = Math.round(rect.top);
+          const iw = Math.round(rect.width);
+          const ih = Math.round(rect.height);
+          let clipAttr = '';
+          if (rx > 0) {
+            const clipId = `fv_clip_img_${imgSeq}`;
+            defs.push(`    <clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${iw}" height="${ih}" rx="${rx}" /></clipPath>`);
+            clipAttr = ` clip-path="url(#${clipId})"`;
+          }
           domItems.push({
             z,
             order: domIdx,
-            svg: `    <rect id="${sanitizeSvgId(el.alt || el.id || `Card_Image_${patSeq}`, `Card_Image_${patSeq}`)}" x="${Math.round(rect.left)}" y="${Math.round(rect.top)}" width="${Math.round(rect.width)}" height="${Math.round(rect.height)}"${rx > 0 ? ` rx="${rx}"` : ''} fill="url(#${patId})"${opAttr} />`
+            svg: `    <image id="${sanitizeSvgId(el.alt || el.id || `Card_Image_${imgSeq}`, `Card_Image_${imgSeq}`)}" x="${x}" y="${y}" width="${iw}" height="${ih}" href="${dataUrl}" xlink:href="${dataUrl}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
           });
           return;
         }
@@ -4211,10 +4331,14 @@
         })
       });
       if (res.status === 402) {
+        const errData = await res.json().catch(() => ({}));
         closeFigmaModal();
-        accessState.unlocked = false;
-        syncAccessUI();
-        openCheckoutModal(() => openFigmaModal(comp));
+        if (errData.dailyUsage) applyDailyUsageFromResponse(errData.dailyUsage);
+        else {
+          accessState.unlocked = false;
+          syncAccessUI();
+        }
+        promptAccessForComponent(comp.id, () => openFigmaModal(comp));
         return;
       }
       if (!res.ok) {
@@ -4222,6 +4346,7 @@
         return;
       }
       const bundle = await res.json();
+      if (bundle.dailyUsage) applyDailyUsageFromResponse(bundle.dailyUsage);
       const liveSvg = await captureLiveComponentToFigmaSvg(comp, bundle, includeSwatches);
       if (activeFigmaCompId !== comp.id) return;
       if (liveSvg) {
@@ -4242,8 +4367,8 @@
   async function openFigmaModal(comp) {
     const liveComp = (comp && compMap.get(comp.id)) || comp;
     if (!liveComp) return;
-    if (!accessState.unlocked) {
-      openCheckoutModal(() => openFigmaModal(liveComp));
+    if (!canUseComponent(liveComp.id)) {
+      promptAccessForComponent(liveComp.id, () => openFigmaModal(liveComp));
       return;
     }
     activeFigmaCompId = liveComp.id;
@@ -4266,9 +4391,9 @@
   async function exportFigmaFile(format = 'svg') {
     const comp = compMap.get(activeFigmaCompId);
     if (!comp) return;
-    if (!accessState.unlocked) {
+    if (!canUseComponent(comp.id)) {
       closeFigmaModal();
-      openCheckoutModal(() => openFigmaModal(comp));
+      promptAccessForComponent(comp.id, () => openFigmaModal(comp));
       return;
     }
     const preset = document.getElementById('figmaFramePreset')?.value || 'desktop';
@@ -4287,16 +4412,21 @@
         })
       });
       if (res.status === 402) {
+        const errData = await res.json().catch(() => ({}));
         closeFigmaModal();
-        accessState.unlocked = false;
-        syncAccessUI();
-        openCheckoutModal(() => openFigmaModal(comp));
+        if (errData.dailyUsage) applyDailyUsageFromResponse(errData.dailyUsage);
+        else {
+          accessState.unlocked = false;
+          syncAccessUI();
+        }
+        promptAccessForComponent(comp.id, () => openFigmaModal(comp));
         return;
       }
       if (!res.ok) {
         showToast('Figma export failed on server');
         return;
       }
+      applyDailyUsageFromResponse(null, res.headers, comp.id);
       const blob = await res.blob();
       const filename = format === 'tokens'
         ? (activeFigmaBundle?.filenameTokens || `${comp.name}.figma-tokens.json`)

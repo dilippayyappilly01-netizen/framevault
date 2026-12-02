@@ -139,6 +139,17 @@ function createDatabase(config) {
 
     CREATE INDEX IF NOT EXISTS idx_users_email ON users(lower(email));
     CREATE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub);
+
+    CREATE TABLE IF NOT EXISTS daily_component_usage (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      component_id TEXT NOT NULL,
+      usage_date TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(user_id, component_id, usage_date)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_daily_usage_user_date ON daily_component_usage(user_id, usage_date);
   `);
 
   const stmtGetSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
@@ -188,6 +199,15 @@ function createDatabase(config) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const stmtTouchUserLogin = db.prepare('UPDATE users SET last_login_at = ? WHERE user_id = ?');
+  const stmtGetDailyUsageRows = db.prepare(
+    'SELECT component_id FROM daily_component_usage WHERE user_id = ? AND usage_date = ? ORDER BY id ASC'
+  );
+  const stmtHasDailyComponentUsage = db.prepare(
+    'SELECT 1 AS found FROM daily_component_usage WHERE user_id = ? AND component_id = ? AND usage_date = ?'
+  );
+  const stmtInsertDailyUsage = db.prepare(
+    'INSERT OR IGNORE INTO daily_component_usage (user_id, component_id, usage_date, created_at) VALUES (?, ?, ?, ?)'
+  );
   const stmtLinkGoogleUser = db.prepare(`
     UPDATE users
     SET google_sub = COALESCE(google_sub, ?),
@@ -656,6 +676,56 @@ function createDatabase(config) {
     return { user: findUserById(userId), created: true };
   }
 
+  function getTodayUtcDate() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function getDailyUsage(userId, limit = 3, dateStr = getTodayUtcDate()) {
+    const uid = String(userId || '').trim();
+    const maxLimit = Math.max(1, Number(limit) || 3);
+    if (!uid) {
+      return { limit: maxLimit, used: 0, remaining: maxLimit, date: dateStr, componentIds: [] };
+    }
+    const rows = stmtGetDailyUsageRows.all(uid, dateStr);
+    const componentIds = rows.map(r => r.component_id);
+    const used = componentIds.length;
+    return {
+      limit: maxLimit,
+      used,
+      remaining: Math.max(0, maxLimit - used),
+      date: dateStr,
+      componentIds
+    };
+  }
+
+  function checkAndRecordDailyUsage(userId, componentId, limit = 3, dateStr = getTodayUtcDate()) {
+    const uid = String(userId || '').trim();
+    const compId = String(componentId || '').trim();
+    const maxLimit = Math.max(1, Number(limit) || 3);
+    if (!uid || !compId) {
+      return { allowed: false, limitReached: false, usage: getDailyUsage(uid, maxLimit, dateStr) };
+    }
+
+    const existing = stmtHasDailyComponentUsage.get(uid, compId, dateStr);
+    if (existing) {
+      return { allowed: true, alreadyUsed: true, usage: getDailyUsage(uid, maxLimit, dateStr) };
+    }
+
+    const current = getDailyUsage(uid, maxLimit, dateStr);
+    if (current.used >= maxLimit) {
+      return { allowed: false, limitReached: true, usage: current };
+    }
+
+    const now = new Date().toISOString();
+    stmtInsertDailyUsage.run(uid, compId, dateStr, now);
+    turso.enqueueWrite(
+      `INSERT OR IGNORE INTO daily_component_usage (user_id, component_id, usage_date, created_at)
+       VALUES (?, ?, ?, ?)`,
+      [uid, compId, dateStr, now]
+    );
+    return { allowed: true, alreadyUsed: false, usage: getDailyUsage(uid, maxLimit, dateStr) };
+  }
+
   function close() {
     db.close();
   }
@@ -684,6 +754,8 @@ function createDatabase(config) {
     createEmailUser,
     touchUserLogin,
     upsertGoogleUser,
+    getDailyUsage,
+    checkAndRecordDailyUsage,
     close
   };
 }

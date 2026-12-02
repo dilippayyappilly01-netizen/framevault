@@ -412,56 +412,56 @@
       </div>
     </section>
 
-    <!-- 21ST.DEV PRICING SECTION ($4.99 ALL-ACCESS DOWNLOAD PASS) -->
+    <!-- 21ST.DEV PRICING SECTION (FREE 3/DAY + $4.99 UNLIMITED SUBSCRIPTION) -->
     <section class="ok-pricing-section" id="pricingSection" aria-label="Pricing">
       <div class="ok-pricing-head">
         <span class="ok-hero-eyebrow">Simple pricing</span>
-        <h2 class="ok-pricing-title"><span data-price-text>$4.99</span> for full HTML &amp; React TypeScript access</h2>
+        <h2 class="ok-pricing-title">3 free components/day after sign-in, or <span data-price-text>$4.99</span>/mo for unlimited</h2>
         <p class="ok-pricing-sub">
-          Explore and customize all <span data-total-count>300</span> live 3D shaders, backgrounds, cubes, orbs &amp; carousels freely. Pay <span data-price-text>$4.99</span> once to unlock Copy &amp; Studio source code plus unlimited standalone <code>.html</code> and TypeScript React <code>.tsx</code> downloads across the entire library.
+          Sign in for free to use up to 3 components every day (HTML, React TSX, Framer &amp; editable Figma layers). Subscribe for <span data-price-text>$4.99</span>/month to unlock unlimited usage across all <span data-total-count>300</span> components.
         </p>
       </div>
 
       <div class="ok-pricing-grid">
-        <!-- Free Browse Tier -->
+        <!-- Free Signed-In Tier -->
         <div class="ok-price-card">
           <div class="ok-price-top">
-            <span class="ok-price-name">Interactive Browse</span>
+            <span class="ok-price-name">Free Account</span>
             <div class="ok-price-amount-row">
               <span class="ok-price-num">$0</span>
-              <span class="ok-price-period">forever</span>
+              <span class="ok-price-period">after sign-in</span>
             </div>
-            <p class="ok-price-desc">Inspect and customize all <span data-total-count>300</span> live interactive components in the browser.</p>
+            <p class="ok-price-desc">Explore all <span data-total-count>300</span> live components and use 3 components per day for free.</p>
           </div>
           <ul class="ok-price-list">
-            <li><span class="ok-check">&#10003;</span><span>Explore &amp; interact with all <span data-total-count>300</span> live 3D components</span></li>
-            <li><span class="ok-check">&#10003;</span><span>Full Parametric Studio controls (Speeds, Effects, Colours, DOM Props)</span></li>
-            <li><span class="ok-check ok-check-muted">&times;</span><span>Download standalone <code>.html</code> files (locked)</span></li>
-            <li><span class="ok-check ok-check-muted">&times;</span><span>Copy HTML &amp; Studio Source Inspector (locked)</span></li>
+            <li><span class="ok-check">&#10003;</span><span>Explore &amp; customize all <span data-total-count>300</span> live 3D components</span></li>
+            <li><span class="ok-check">&#10003;</span><span><strong>3 free components per day</strong> after signing in (HTML, TSX, Framer &amp; Figma)</span></li>
+            <li><span class="ok-check">&#10003;</span><span>Copy directly into Figma (<code>Ctrl+V</code>) &amp; download editable <code>.svg</code></span></li>
+            <li><span class="ok-check ok-check-muted">&times;</span><span>Unlimited daily components &amp; MCP server access</span></li>
           </ul>
           <button class="ok-btn-secondary ok-price-btn" id="btnFreeBrowseScroll" type="button">Browse all <span data-total-count>300</span> components</button>
         </div>
 
-        <!-- Paid All-Access Tier ($4.99) -->
+        <!-- Paid Unlimited Subscription Tier ($4.99/mo) -->
         <div class="ok-price-card ok-price-card-featured" id="proPriceCard">
           <div class="ok-price-badge-row">
-            <span class="ok-price-name">All-Access HTML Pass</span>
+            <span class="ok-price-name">Unlimited Subscription</span>
             <span class="ok-pill-pro" id="pricingStatusPill">300 Components</span>
           </div>
           <div class="ok-price-top">
             <div class="ok-price-amount-row">
               <span class="ok-price-num" data-price-text>$4.99</span>
-              <span class="ok-price-period">one-time payment</span>
+              <span class="ok-price-period">/ month subscription</span>
             </div>
-            <p class="ok-price-desc">Lifetime HTML download &amp; source export across all <span data-total-count>300</span> components.</p>
+            <p class="ok-price-desc">Unlimited HTML, React TSX, Framer &amp; Figma exports across all <span data-total-count>300</span> components.</p>
           </div>
           <ul class="ok-price-list">
-            <li><span class="ok-check">&#10003;</span><span>Download unlimited <code>.html</code>, React <code>.tsx</code> &amp; editable Figma <code>.svg</code> files</span></li>
+            <li><span class="ok-check">&#10003;</span><span><strong>Unlimited</strong> <code>.html</code>, React <code>.tsx</code>, Framer &amp; editable Figma <code>.svg</code> exports</span></li>
             <li><span class="ok-check">&#10003;</span><span>Customized speeds, colours, shaders &amp; DOM props baked in</span></li>
             <li><span class="ok-check">&#10003;</span><span>Copy directly into Figma (<code>Ctrl+V</code>) + Figma Design Tokens JSON</span></li>
-            <li><span class="ok-check">&#10003;</span><span>Commercial license for personal &amp; client sites</span></li>
+            <li><span class="ok-check">&#10003;</span><span>Enabling key for Remote MCP, Figma Plugin &amp; commercial use</span></li>
           </ul>
-          <button class="ok-cta-blue ok-price-btn" id="btnUnlockLibraryCard" type="button">Unlock All Access — $4.99</button>
+          <button class="ok-cta-blue ok-price-btn" id="btnUnlockLibraryCard" type="button">Subscribe Unlimited — $4.99/mo</button>
           <div class="ok-license-meta" id="pricingRestoreWrap" style="justify-content:center;">
             <button type="button" class="ok-link-muted" id="btnOpenRestoreFromPricing">Already purchased? Restore license</button>
           </div>
@@ -508,6 +508,7 @@
           </div>
 
           <button class="ok-btn-secondary" id="studioResetBtn">Reset</button>
+          <button class="ok-btn-secondary" id="studioFigmaBtn" title="Edit in Figma (copy editable SVG layers or design tokens)">Figma</button>
           <button class="ok-btn-secondary" id="studioFramerBtn" title="Copy ready-to-paste Framer Code Component (.tsx)">Framer</button>
           <button class="ok-btn-secondary" id="studioMcpPromptBtn" title="Open AI Remix Prompt builder (framevault-ui MCP)">AI Prompt</button>
           <button class="ok-btn-secondary" id="studioCopyBtn">Copy HTML</button>

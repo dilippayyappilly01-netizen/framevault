@@ -1447,3 +1447,101 @@ test('Google OAuth 2.0 flow: CSRF state validation, account creation, and email 
     await srv.close();
   }
 });
+
+test('Signed-in free users get 3 distinct components per day (HTML, TSX, Figma) and unlimited after $4.99 purchase', async () => {
+  const srv = await startTestServer({ NODE_ENV: 'development' });
+  try {
+    // Sign up a free user
+    const signup = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'freeuser@framevault.dev',
+        password: 'free-user-password-123',
+        name: 'Free User'
+      })
+    });
+    assert.equal(signup.status, 201);
+    assert.equal(signup.json.dailyUsage.limit, 3);
+    assert.equal(signup.json.dailyUsage.remaining, 3);
+    const sessionCookie = extractCookie(signup.headers['set-cookie']);
+
+    const compIds = srv.catalog.components.slice(0, 4).map(c => c.id);
+    assert.equal(compIds.length, 4);
+
+    // Component #1 via /api/figma (consumes 1/3)
+    const fig1 = await request(srv.baseUrl, '/api/figma', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ id: compIds[0], preset: 'desktop' })
+    });
+    assert.equal(fig1.status, 200);
+    assert.match(fig1.json.svg, /^<svg /);
+    assert.equal(fig1.json.dailyUsage.used, 1);
+    assert.equal(fig1.json.dailyUsage.remaining, 2);
+
+    // Re-using Component #1 via /api/export-figma and /api/source does NOT burn another slot
+    const fig1Dl = await request(srv.baseUrl, '/api/export-figma', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ id: compIds[0], format: 'svg' })
+    });
+    assert.equal(fig1Dl.status, 200);
+    assert.equal(fig1Dl.headers['x-daily-usage-used'], '1');
+    assert.equal(fig1Dl.headers['x-daily-usage-remaining'], '2');
+
+    // Component #2 via /api/source (consumes 2/3)
+    const src2 = await request(srv.baseUrl, '/api/source', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ id: compIds[1], format: 'tsx' })
+    });
+    assert.equal(src2.status, 200);
+    assert.equal(src2.json.dailyUsage.used, 2);
+    assert.equal(src2.json.dailyUsage.remaining, 1);
+
+    // Component #3 via /api/export-html (consumes 3/3)
+    const exp3 = await request(srv.baseUrl, '/api/export-html', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ id: compIds[2], format: 'html' })
+    });
+    assert.equal(exp3.status, 200);
+    assert.equal(exp3.headers['x-daily-usage-used'], '3');
+    assert.equal(exp3.headers['x-daily-usage-remaining'], '0');
+
+    // Component #4 is blocked with 402 dailyLimitReached
+    const blocked4 = await request(srv.baseUrl, '/api/figma', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ id: compIds[3] })
+    });
+    assert.equal(blocked4.status, 402);
+    assert.equal(blocked4.json.dailyLimitReached, true);
+    assert.equal(blocked4.json.dailyUsage.remaining, 0);
+
+    // After purchasing ($4.99 subscription), Component #4 unlocks immediately
+    const payRes = await request(srv.baseUrl, '/api/checkout/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({
+        cardholder: 'Free User',
+        cardNumber: '4242 4242 4242 4242',
+        expiry: '12 / 28',
+        cvc: '424'
+      })
+    });
+    assert.equal(payRes.status, 200);
+    const accessCookie = extractCookie(payRes.headers['set-cookie']);
+
+    const unlocked4 = await request(srv.baseUrl, '/api/figma', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: `${sessionCookie}; ${accessCookie}` },
+      body: JSON.stringify({ id: compIds[3] })
+    });
+    assert.equal(unlocked4.status, 200);
+    assert.equal(unlocked4.json.dailyUsage, null);
+  } finally {
+    await srv.close();
+  }
+});
