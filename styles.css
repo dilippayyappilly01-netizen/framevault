@@ -4027,3 +4027,42 @@ a.ok-cb-card-link:hover {
   height: 1px;
   background: var(--border-subtle);
 }
+
+.ok-auth-notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(11, 77, 255, 0.24);
+  background: rgba(11, 77, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ok-co-auth-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.ok-co-auth-gate-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ok-co-auth-gate-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.ok-co-input[readonly] {
+  opacity: 0.8;
+  cursor: default;
+}

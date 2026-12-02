@@ -582,46 +582,56 @@
       </div>
 
       <form id="checkoutForm" class="ok-checkout-form" novalidate>
-        <div class="ok-form-group">
-          <label for="coEmail">Email for license receipt</label>
-          <input type="email" id="coEmail" class="ok-co-input" placeholder="you@studio.dev" required>
+        <div class="ok-co-auth-gate" id="coAuthGate" style="display:none;">
+          <p class="ok-co-auth-gate-title">Sign in required to purchase</p>
+          <p class="ok-co-auth-gate-desc">Sign in or create a free FrameVault account before purchasing so your All-Access Pass is permanently linked to your account.</p>
+          <button type="button" class="ok-cta-blue ok-checkout-submit" id="btnCheckoutSignInGate">
+            Sign in / Create Account to Continue
+          </button>
         </div>
 
-        <div id="coDemoCardFields" style="display:flex; flex-direction:column; gap:12px;">
+        <div id="coSignedInFields" style="display:flex; flex-direction:column; gap:12px;">
           <div class="ok-form-group">
-            <div class="ok-co-label-row">
-              <label for="coName">Cardholder name</label>
-              <button type="button" class="ok-fill-demo-btn" id="btnFillTestCard">Fill test card</button>
-            </div>
-            <input type="text" id="coName" class="ok-co-input" placeholder="Alex Morgan" required>
+            <label for="coEmail">Account email for license receipt</label>
+            <input type="email" id="coEmail" class="ok-co-input" placeholder="you@studio.dev" required>
           </div>
 
-          <div class="ok-form-group">
-            <label for="coCard">Card number</label>
-            <input type="text" id="coCard" class="ok-co-input" placeholder="4242 4242 4242 4242" maxlength="23" inputmode="numeric" required>
+          <div id="coDemoCardFields" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="ok-form-group">
+              <div class="ok-co-label-row">
+                <label for="coName">Cardholder name</label>
+                <button type="button" class="ok-fill-demo-btn" id="btnFillTestCard">Fill test card</button>
+              </div>
+              <input type="text" id="coName" class="ok-co-input" placeholder="Alex Morgan" required>
+            </div>
+
+            <div class="ok-form-group">
+              <label for="coCard">Card number</label>
+              <input type="text" id="coCard" class="ok-co-input" placeholder="4242 4242 4242 4242" maxlength="23" inputmode="numeric" required>
+            </div>
+
+            <div class="ok-co-split">
+              <div class="ok-form-group">
+                <label for="coExpiry">Expiry</label>
+                <input type="text" id="coExpiry" class="ok-co-input" placeholder="12 / 28" maxlength="7" required>
+              </div>
+              <div class="ok-form-group">
+                <label for="coCvc">CVC</label>
+                <input type="text" id="coCvc" class="ok-co-input" placeholder="424" maxlength="4" inputmode="numeric" required>
+              </div>
+            </div>
           </div>
 
-          <div class="ok-co-split">
-            <div class="ok-form-group">
-              <label for="coExpiry">Expiry</label>
-              <input type="text" id="coExpiry" class="ok-co-input" placeholder="12 / 28" maxlength="7" required>
-            </div>
-            <div class="ok-form-group">
-              <label for="coCvc">CVC</label>
-              <input type="text" id="coCvc" class="ok-co-input" placeholder="424" maxlength="4" inputmode="numeric" required>
-            </div>
-          </div>
+          <div class="ok-checkout-error" id="checkoutError" style="display:none;"></div>
+
+          <button type="submit" class="ok-cta-blue ok-checkout-submit" id="btnCheckoutSubmit">
+            Pay $4.99 &amp; Unlock HTML Downloads
+          </button>
+
+          <p class="ok-checkout-foot" id="checkoutFootNote">
+            Server-verified access · Downloads are enforced by <code>/api/export-html</code> (<span data-price-text>$4.99</span> one-time pass).
+          </p>
         </div>
-
-        <div class="ok-checkout-error" id="checkoutError" style="display:none;"></div>
-
-        <button type="submit" class="ok-cta-blue ok-checkout-submit" id="btnCheckoutSubmit">
-          Pay $4.99 &amp; Unlock HTML Downloads
-        </button>
-
-        <p class="ok-checkout-foot" id="checkoutFootNote">
-          Server-verified access · Downloads are enforced by <code>/api/export-html</code> (<span data-price-text>$4.99</span> one-time pass).
-        </p>
       </form>
 
       <form id="restoreForm" class="ok-checkout-form" style="display:none;" novalidate>
@@ -794,6 +804,8 @@
         </div>
         <button type="button" class="ok-icon-btn" id="btnCloseAuthModal">Close</button>
       </div>
+
+      <div class="ok-auth-notice" id="authNotice" style="display:none;"></div>
 
       <button type="button" class="ok-google-btn" id="btnContinueWithGoogle">
         <svg class="ok-google-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

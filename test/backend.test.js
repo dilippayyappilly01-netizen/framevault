@@ -240,8 +240,16 @@ test('demo checkout unlocks /api/source and /api/export-html in development mode
     });
     assert.equal(lockedExp.status, 402);
 
-    // Complete local demo checkout
-    const payRes = await request(srv.baseUrl, '/api/checkout/complete', {
+    // Unauthenticated checkout attempts are rejected with 401
+    const unauthSession = await request(srv.baseUrl, '/api/checkout/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@studio.dev' })
+    });
+    assert.equal(unauthSession.status, 401);
+    assert.equal(unauthSession.json.authRequired, true);
+
+    const unauthPay = await request(srv.baseUrl, '/api/checkout/complete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -252,8 +260,38 @@ test('demo checkout unlocks /api/source and /api/export-html in development mode
         cvc: '424'
       })
     });
+    assert.equal(unauthPay.status, 401);
+    assert.equal(unauthPay.json.authRequired, true);
+
+    // Sign up first to obtain a valid user session cookie
+    const signupRes = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'buyer@studio.dev',
+        password: 'secure-password-123',
+        name: 'Alex Morgan'
+      })
+    });
+    assert.equal(signupRes.status, 201);
+    const sessionCookie = extractCookie(signupRes.headers['set-cookie']);
+    assert.ok(sessionCookie.startsWith('ok_session='));
+
+    // Complete local demo checkout while signed in (license binds to signed-in email)
+    const payRes = await request(srv.baseUrl, '/api/checkout/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({
+        email: 'spoofed@evil.dev',
+        cardholder: 'Alex Morgan',
+        cardNumber: '4242 4242 4242 4242',
+        expiry: '12 / 28',
+        cvc: '424'
+      })
+    });
     assert.equal(payRes.status, 200);
     assert.equal(payRes.json.unlocked, true);
+    assert.equal(payRes.json.email, 'buyer@studio.dev');
     assert.match(payRes.json.licenseKey, /^OK-PRO-/);
 
     const cookie = extractCookie(payRes.headers['set-cookie']);
@@ -664,10 +702,44 @@ test('Razorpay mode: disables demo checkout, verifies HMAC payment & webhook, an
     });
     assert.equal(demoBlocked.status, 403);
 
-    // 3. Checkout session creates a Razorpay order
-    const orderRes = await request(srv.baseUrl, '/api/checkout/session', {
+    // 3. Unauthenticated Razorpay checkout session & verify are rejected with 401
+    const unauthOrder = await request(srv.baseUrl, '/api/checkout/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer@framevault.in' })
+    });
+    assert.equal(unauthOrder.status, 401);
+    assert.equal(unauthOrder.json.authRequired, true);
+
+    const unauthVerify = await request(srv.baseUrl, '/api/checkout/razorpay/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        razorpay_order_id: 'order_TestOrder001',
+        razorpay_payment_id: 'pay_TestPay001',
+        razorpay_signature: 'deadbeef'
+      })
+    });
+    assert.equal(unauthVerify.status, 401);
+    assert.equal(unauthVerify.json.authRequired, true);
+
+    // Sign up to obtain an authenticated session cookie
+    const rzpSignup = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'buyer@framevault.in',
+        password: 'razorpay-password-123',
+        name: 'Razorpay Buyer'
+      })
+    });
+    assert.equal(rzpSignup.status, 201);
+    const rzpSessionCookie = extractCookie(rzpSignup.headers['set-cookie']);
+
+    // Checkout session creates a Razorpay order for authenticated user
+    const orderRes = await request(srv.baseUrl, '/api/checkout/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: rzpSessionCookie },
       body: JSON.stringify({ email: 'buyer@framevault.in' })
     });
     assert.equal(orderRes.status, 200);
@@ -679,7 +751,7 @@ test('Razorpay mode: disables demo checkout, verifies HMAC payment & webhook, an
     // 4. Forged Razorpay signature is rejected (400)
     const badVerify = await request(srv.baseUrl, '/api/checkout/razorpay/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: rzpSessionCookie },
       body: JSON.stringify({
         razorpay_order_id: 'order_TestOrder001',
         razorpay_payment_id: 'pay_TestPay001',
@@ -696,7 +768,7 @@ test('Razorpay mode: disables demo checkout, verifies HMAC payment & webhook, an
 
     const okVerify = await request(srv.baseUrl, '/api/checkout/razorpay/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: rzpSessionCookie },
       body: JSON.stringify({
         razorpay_order_id: 'order_TestOrder001',
         razorpay_payment_id: 'pay_TestPay001',

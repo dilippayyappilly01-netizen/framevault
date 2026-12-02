@@ -569,6 +569,18 @@ function createAppServer(configOverrides = {}, deps = {}) {
     if (safeUrl === '/api/checkout/session' && req.method === 'POST') {
       if (!enforceRateLimit(req, res, 'checkout-session', 20, 15 * 60_000)) return;
 
+      const sessionUser = verifySessionFromRequest(req, db);
+      if (!sessionUser) {
+        return sendJson(
+          req,
+          res,
+          config,
+          401,
+          { error: 'Please sign in before purchasing.', authRequired: true },
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
       let body = {};
       try {
         body = await readJsonBody(req, 16 * 1024);
@@ -576,13 +588,9 @@ function createAppServer(configOverrides = {}, deps = {}) {
         return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
       }
 
+      const email = sessionUser.email;
+
       if (config.razorpayConfigured) {
-        const email = String(body.email || '').trim().toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          return sendJson(req, res, config, 400, {
-            error: 'Enter a valid email address for your license receipt.'
-          });
-        }
         try {
           const order = await razorpay.createOrder(config, { email });
           return sendJson(req, res, config, 200, {
@@ -605,7 +613,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
 
       if (config.stripeConfigured) {
         try {
-          const session = await createCheckoutSession(req, config, { email: body.email });
+          const session = await createCheckoutSession(req, config, { email });
           return sendJson(req, res, config, 200, { mode: 'stripe', checkoutUrl: session.url });
         } catch (err) {
           return sendJson(req, res, config, 502, { error: err.message || 'Unable to reach Stripe API' });
@@ -621,7 +629,8 @@ function createAppServer(configOverrides = {}, deps = {}) {
       return sendJson(req, res, config, 200, {
         mode: 'local',
         amountCents: config.licensePriceCents,
-        price: config.licensePriceDisplay
+        price: config.licensePriceDisplay,
+        email
       });
     }
 
@@ -634,6 +643,18 @@ function createAppServer(configOverrides = {}, deps = {}) {
       }
       if (!enforceRateLimit(req, res, 'checkout-demo', 15, 15 * 60_000)) return;
 
+      const sessionUser = verifySessionFromRequest(req, db);
+      if (!sessionUser) {
+        return sendJson(
+          req,
+          res,
+          config,
+          401,
+          { error: 'Please sign in before purchasing.', authRequired: true },
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
       let body;
       try {
         body = await readJsonBody(req, 64 * 1024);
@@ -641,7 +662,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
         return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
       }
 
-      const email = String(body.email || '').trim().toLowerCase();
+      const email = sessionUser.email;
       const cardholder = String(body.cardholder || '').trim();
       const digits = String(body.cardNumber || '').replace(/\D/g, '');
       const expiry = String(body.expiry || '').trim();
@@ -687,6 +708,18 @@ function createAppServer(configOverrides = {}, deps = {}) {
         return sendJson(req, res, config, 503, { error: 'Razorpay is not configured on the server.' });
       }
       if (!enforceRateLimit(req, res, 'razorpay-verify', 20, 15 * 60_000)) return;
+
+      const sessionUser = verifySessionFromRequest(req, db);
+      if (!sessionUser) {
+        return sendJson(
+          req,
+          res,
+          config,
+          401,
+          { error: 'Please sign in before verifying your purchase.', authRequired: true },
+          { 'Cache-Control': 'no-store' }
+        );
+      }
 
       let body;
       try {
@@ -735,6 +768,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
         }
 
         const verifiedEmail =
+          sessionUser.email ||
           payment.email ||
           payment.notes?.email ||
           fallbackEmail ||

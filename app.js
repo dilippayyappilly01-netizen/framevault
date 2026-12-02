@@ -120,6 +120,7 @@
   };
   let authModalMode = 'signin';
   let pendingPaidAction = null;
+  let pendingPostAuthAction = null;
   let sourceFetchTimer = null;
   let sourceFetchSeq = 0;
 
@@ -2528,6 +2529,11 @@
     });
     document.getElementById('checkoutForm')?.addEventListener('submit', handleCheckoutSubmit);
     document.getElementById('restoreForm')?.addEventListener('submit', handleRestoreSubmit);
+    document.getElementById('btnCheckoutSignInGate')?.addEventListener('click', () => {
+      const savedAction = pendingPaidAction;
+      closeCheckoutModal();
+      openCheckoutModal(savedAction, 'buy');
+    });
 
     // Sign in with Email / Google & Account Menu Bindings
     document.getElementById('btnOpenAuthModal')?.addEventListener('click', () => {
@@ -2559,6 +2565,13 @@
         }
         return;
       }
+      try {
+        if (pendingPostAuthAction) {
+          sessionStorage.setItem('ok_post_auth_checkout', '1');
+        } else {
+          sessionStorage.removeItem('ok_post_auth_checkout');
+        }
+      } catch (_) {}
       window.location.href = '/api/auth/google';
     });
     document.getElementById('authEmailForm')?.addEventListener('submit', handleAuthEmailSubmit);
@@ -2909,6 +2922,21 @@
     }
 
     // Sync Checkout modal controls to server mode (Razorpay, Stripe, or local demo)
+    const coAuthGate = document.getElementById('coAuthGate');
+    const coSignedInFields = document.getElementById('coSignedInFields');
+    const coEmailEl = document.getElementById('coEmail');
+    const isSignedIn = Boolean(accessState.authenticated && accessState.user);
+    if (coAuthGate) coAuthGate.style.display = isSignedIn ? 'none' : 'flex';
+    if (coSignedInFields) coSignedInFields.style.display = isSignedIn ? 'flex' : 'none';
+    if (coEmailEl) {
+      if (isSignedIn && accessState.user?.email) {
+        coEmailEl.value = accessState.user.email;
+        coEmailEl.readOnly = true;
+      } else {
+        coEmailEl.readOnly = false;
+      }
+    }
+
     const demoFields = document.getElementById('coDemoCardFields');
     const submitBtn = document.getElementById('btnCheckoutSubmit');
     const resendBtn = document.getElementById('btnResendLicenseEmail');
@@ -3089,12 +3117,23 @@
     }, 40);
   }
 
-  function openAuthModal(initialMode = 'signin') {
+  function openAuthModal(initialMode = 'signin', options = {}) {
     const errEl = document.getElementById('authError');
     if (errEl) {
       errEl.style.display = 'none';
       errEl.textContent = '';
     }
+    const noticeEl = document.getElementById('authNotice');
+    if (noticeEl) {
+      if (options.notice) {
+        noticeEl.textContent = options.notice;
+        noticeEl.style.display = 'block';
+      } else {
+        noticeEl.textContent = '';
+        noticeEl.style.display = 'none';
+      }
+    }
+    pendingPostAuthAction = typeof options.onAuthenticated === 'function' ? options.onAuthenticated : null;
     const backdrop = document.getElementById('authBackdrop');
     if (backdrop) {
       backdrop.classList.add('open');
@@ -3104,6 +3143,12 @@
 
   function closeAuthModal() {
     document.getElementById('authBackdrop')?.classList.remove('open');
+    const noticeEl = document.getElementById('authNotice');
+    if (noticeEl) {
+      noticeEl.textContent = '';
+      noticeEl.style.display = 'none';
+    }
+    pendingPostAuthAction = null;
   }
 
   async function handleAuthEmailSubmit(e) {
@@ -3155,13 +3200,14 @@
       accessState.user = data.user || null;
       if (data.licenseUnlocked) {
         await fetchAccessStatus();
-        await reloadCatalogFromServer();
+        await reloadLibraryFromServer();
       } else {
         syncAccessUI();
       }
 
       const pwInput = document.getElementById('authPasswordInput');
       if (pwInput) pwInput.value = '';
+      const postAuthCallback = pendingPostAuthAction;
       closeAuthModal();
       showToast(
         data.licenseUnlocked
@@ -3170,6 +3216,9 @@
             ? `Welcome to FrameVault, ${data.user?.name || data.user?.email}!`
             : `Signed in as ${data.user?.email}`
       );
+      if (typeof postAuthCallback === 'function') {
+        postAuthCallback();
+      }
     } catch (_) {
       showErr('Network error. Make sure the FrameVault server is running.');
     } finally {
@@ -3213,6 +3262,14 @@
               ? `Signed in with Google (${who}) — All-Access Pass active!`
               : `Signed in with Google as ${who}`
           );
+          let resumeCheckout = false;
+          try {
+            resumeCheckout = sessionStorage.getItem('ok_post_auth_checkout') === '1';
+            sessionStorage.removeItem('ok_post_auth_checkout');
+          } catch (_) {}
+          if (resumeCheckout && accessState.authenticated && !accessState.unlocked) {
+            openCheckoutModal(null, 'buy');
+          }
         } else if (authError) {
           window.history.replaceState({}, document.title, window.location.pathname);
           const errorMessages = {
@@ -3242,6 +3299,19 @@
   }
 
   function openCheckoutModal(onUnlockedAction = null, initialTab = 'buy') {
+    if (initialTab !== 'restore' && !accessState.authenticated) {
+      openAuthModal('signin', {
+        notice: 'Sign in or create an account to purchase the All-Access Pass. Your license will be linked to your account.',
+        onAuthenticated: () => {
+          if (accessState.unlocked) {
+            if (typeof onUnlockedAction === 'function') onUnlockedAction();
+          } else {
+            openCheckoutModal(onUnlockedAction, 'buy');
+          }
+        }
+      });
+      return;
+    }
     if (initialTab === 'buy') trackAnalyticsEvent('checkout_open', 'pricing');
     pendingPaidAction = onUnlockedAction;
     for (const id of ['checkoutError', 'restoreError']) {
@@ -3255,7 +3325,10 @@
     if (accessState.authenticated && accessState.user?.email) {
       const coEmailEl = document.getElementById('coEmail');
       const reEmailEl = document.getElementById('restoreEmail');
-      if (coEmailEl && !coEmailEl.value) coEmailEl.value = accessState.user.email;
+      if (coEmailEl) {
+        coEmailEl.value = accessState.user.email;
+        coEmailEl.readOnly = true;
+      }
       if (reEmailEl && !reEmailEl.value) reEmailEl.value = accessState.user.email;
     }
     const backdrop = document.getElementById('checkoutBackdrop');
@@ -3302,18 +3375,34 @@
       }
     };
 
+    if (!accessState.authenticated) {
+      const savedAction = pendingPaidAction;
+      closeCheckoutModal();
+      openCheckoutModal(savedAction, 'buy');
+      return;
+    }
+
     if (errEl) errEl.style.display = 'none';
     if (submitBtn) submitBtn.disabled = true;
 
     let keepButtonManaged = false;
     try {
-      const email = (document.getElementById('coEmail')?.value || '').trim();
+      const email = (accessState.user?.email || document.getElementById('coEmail')?.value || '').trim();
       const sessRes = await fetch('/api/checkout/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
       });
       const sessData = await sessRes.json();
+      if (sessRes.status === 401 && sessData.authRequired) {
+        accessState.authenticated = false;
+        accessState.user = null;
+        syncAccessUI();
+        const savedAction = pendingPaidAction;
+        closeCheckoutModal();
+        openCheckoutModal(savedAction, 'buy');
+        return;
+      }
       if (!sessRes.ok) {
         showErr(sessData.error || 'Checkout is currently unavailable.');
         return;
