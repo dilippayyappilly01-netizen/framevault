@@ -416,9 +416,9 @@
     <section class="ok-pricing-section" id="pricingSection" aria-label="Pricing">
       <div class="ok-pricing-head">
         <span class="ok-hero-eyebrow">Simple pricing</span>
-        <h2 class="ok-pricing-title">3 free components/day after sign-in, or <span data-price-text>$4.99</span>/mo for unlimited</h2>
+        <h2 class="ok-pricing-title">Any 3 components/day free after sign-in, or <span data-price-text>$4.99</span>/mo for unlimited</h2>
         <p class="ok-pricing-sub">
-          Sign in for free to use up to 3 components every day (HTML, React TSX, Framer &amp; editable Figma layers). Subscribe for <span data-price-text>$4.99</span>/month to unlock unlimited usage across all <span data-total-count>300</span> components.
+          Sign in for free to access any 3 components every day (standalone HTML, React TSX &amp; Framer). Subscribe for <span data-price-text>$4.99</span>/month to unlock unlimited access across all <span data-total-count>300</span> components.
         </p>
       </div>
 
@@ -431,12 +431,12 @@
               <span class="ok-price-num">$0</span>
               <span class="ok-price-period">after sign-in</span>
             </div>
-            <p class="ok-price-desc">Explore all <span data-total-count>300</span> live components and use 3 components per day for free.</p>
+            <p class="ok-price-desc">Explore all <span data-total-count>300</span> live components and access any 3 components per day for free.</p>
           </div>
           <ul class="ok-price-list">
             <li><span class="ok-check">&#10003;</span><span>Explore &amp; customize all <span data-total-count>300</span> live 3D components</span></li>
-            <li><span class="ok-check">&#10003;</span><span><strong>3 free components per day</strong> after signing in (HTML, TSX, Framer &amp; Figma)</span></li>
-            <li><span class="ok-check">&#10003;</span><span>Copy directly into Figma (<code>Ctrl+V</code>) &amp; download editable <code>.svg</code></span></li>
+            <li><span class="ok-check">&#10003;</span><span><strong>Any 3 components per day free</strong> after signing in (HTML, React TSX &amp; Framer)</span></li>
+            <li><span class="ok-check">&#10003;</span><span>Full Parametric Studio controls &amp; live source inspector</span></li>
             <li><span class="ok-check ok-check-muted">&times;</span><span>Unlimited daily components &amp; MCP server access</span></li>
           </ul>
           <button class="ok-btn-secondary ok-price-btn" id="btnFreeBrowseScroll" type="button">Browse all <span data-total-count>300</span> components</button>
@@ -453,13 +453,13 @@
               <span class="ok-price-num" data-price-text>$4.99</span>
               <span class="ok-price-period">/ month subscription</span>
             </div>
-            <p class="ok-price-desc">Unlimited HTML, React TSX, Framer &amp; Figma exports across all <span data-total-count>300</span> components.</p>
+            <p class="ok-price-desc">Unlimited HTML, React TSX &amp; Framer exports across all <span data-total-count>300</span> components.</p>
           </div>
           <ul class="ok-price-list">
-            <li><span class="ok-check">&#10003;</span><span><strong>Unlimited</strong> <code>.html</code>, React <code>.tsx</code>, Framer &amp; editable Figma <code>.svg</code> exports</span></li>
+            <li><span class="ok-check">&#10003;</span><span><strong>Unlimited</strong> <code>.html</code>, React <code>.tsx</code> &amp; Framer exports every day</span></li>
             <li><span class="ok-check">&#10003;</span><span>Customized speeds, colours, shaders &amp; DOM props baked in</span></li>
-            <li><span class="ok-check">&#10003;</span><span>Copy directly into Figma (<code>Ctrl+V</code>) + Figma Design Tokens JSON</span></li>
-            <li><span class="ok-check">&#10003;</span><span>Enabling key for Remote MCP, Figma Plugin &amp; commercial use</span></li>
+            <li><span class="ok-check">&#10003;</span><span>Enabling key for Remote MCP &amp; multi-device access</span></li>
+            <li><span class="ok-check">&#10003;</span><span>Commercial license for personal &amp; client sites</span></li>
           </ul>
           <button class="ok-cta-blue ok-price-btn" id="btnUnlockLibraryCard" type="button">Subscribe Unlimited — $4.99/mo</button>
           <div class="ok-license-meta" id="pricingRestoreWrap" style="justify-content:center;">
@@ -508,7 +508,6 @@
           </div>
 
           <button class="ok-btn-secondary" id="studioResetBtn">Reset</button>
-          <button class="ok-btn-secondary" id="studioFigmaBtn" title="Edit in Figma (copy editable SVG layers or design tokens)">Figma</button>
           <button class="ok-btn-secondary" id="studioFramerBtn" title="Copy ready-to-paste Framer Code Component (.tsx)">Framer</button>
           <button class="ok-btn-secondary" id="studioMcpPromptBtn" title="Open AI Remix Prompt builder (framevault-ui MCP)">AI Prompt</button>
           <button class="ok-btn-secondary" id="studioCopyBtn">Copy HTML</button>
@@ -759,51 +758,6 @@
     </div>
   </div>
 
-  <!-- EDIT IN FIGMA MODAL -->
-  <div class="ok-checkout-backdrop" id="figmaBackdrop" role="dialog" aria-modal="true" aria-labelledby="figmaModalTitle">
-    <div class="ok-checkout-modal ok-figma-modal">
-      <div class="ok-checkout-header">
-        <div>
-          <span class="ok-pill-pro" id="figmaCompBadge">Editable Figma Export</span>
-          <h3 class="ok-checkout-title" id="figmaModalTitle">Edit in Figma</h3>
-        </div>
-        <button type="button" class="ok-icon-btn" id="btnCloseFigmaModal">Close</button>
-      </div>
-
-      <p class="ok-mcp-modal-desc">
-        Captures the live rendered component (cards, images, 3D visuals, vectors &amp; typography) into a clean, multi-layer editable Figma frame. Click <strong>Copy for Figma</strong> and press <code>Ctrl+V</code> directly on any Figma canvas.
-      </p>
-
-      <div class="ok-figma-controls">
-        <div class="ok-form-group" style="flex:1; min-width:180px;">
-          <label for="figmaFramePreset">Figma frame size</label>
-          <select id="figmaFramePreset" class="ok-co-input">
-            <option value="desktop">Desktop (1440 × 900)</option>
-            <option value="card">Card (1200 × 800)</option>
-            <option value="square">Square (1080 × 1080)</option>
-            <option value="mobile">Mobile (390 × 844)</option>
-          </select>
-        </div>
-
-        <label class="ok-ai-prompt-check" style="margin-top:20px;">
-          <input type="checkbox" id="figmaIncludeSwatches">
-          <span>Include color swatch guide</span>
-        </label>
-      </div>
-
-      <div class="ok-figma-preview-stage" id="figmaPreviewStage" aria-label="Editable Figma vector preview">
-        <span style="color:var(--text-muted);font-size:12.5px;">Generating editable Figma layers...</span>
-      </div>
-
-      <div class="ok-mcp-modal-actions">
-        <button type="button" class="ok-cta-blue" id="btnCopyFigmaSvg">Copy for Figma (Ctrl+V)</button>
-        <button type="button" class="ok-btn-secondary" id="btnDownloadFigmaSvg">Download .svg</button>
-        <button type="button" class="ok-btn-secondary" id="btnDownloadFigmaTokens">Tokens .json</button>
-        <a href="https://figma.new" target="_blank" rel="noopener noreferrer" class="ok-btn-secondary ok-figma-link-btn" id="btnOpenFigmaNew">Open figma.new ↗</a>
-      </div>
-    </div>
-  </div>
-
   <!-- SIGN IN WITH EMAIL / GOOGLE MODAL -->
   <div class="ok-checkout-backdrop" id="authBackdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="ok-checkout-modal ok-auth-modal">
@@ -878,7 +832,7 @@
       </div>
 
       <p class="ok-mcp-modal-desc" id="issuedKeySubtitle">
-        Save this enabling key — it unlocks all FrameVault downloads, the Remote MCP server, the Figma Plugin, and license restoration on any device.
+        Save this enabling key — it unlocks unlimited FrameVault downloads, the Remote MCP server, and license restoration on any device.
       </p>
 
       <div class="ok-issued-key-box">

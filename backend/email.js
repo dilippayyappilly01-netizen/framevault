@@ -28,7 +28,7 @@ async function sendLicenseReceiptEmail(config, license) {
         <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; font-weight: 700; color: #111827;">${license.licenseKey}</div>
       </div>
       <p style="margin: 0 0 12px; color: #4b5563; font-size: 14px;">
-        Keep this enabling key safe. Use it to restore access on any device at <strong>${siteUrl}</strong> (via <strong>Get Access → Restore License</strong>), authenticate the FrameVault MCP server, or unlock the Figma Plugin.
+        Keep this enabling key safe. Use it to restore access on any device at <strong>${siteUrl}</strong> (via <strong>Get Access → Restore License</strong>) or authenticate the FrameVault MCP server.
       </p>
     </div>
   `;

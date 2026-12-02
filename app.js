@@ -167,7 +167,7 @@
   function promptAccessForComponent(compId, onReady) {
     if (!accessState.authenticated) {
       openAuthModal('signin', {
-        notice: `Sign in for 3 free components every day (HTML, React TSX, Framer & Figma), or subscribe (${accessState.price || '$4.99'}/mo) for unlimited access.`,
+        notice: `Sign in for any 3 free components every day (HTML, React TSX & Framer), or subscribe (${accessState.price || '$4.99'}/mo) for unlimited access.`,
         onAuthenticated: () => {
           if (canUseComponent(compId)) {
             if (typeof onReady === 'function') onReady();
@@ -767,11 +767,8 @@
             <button class="ok-btn-secondary btn-download-tsx ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download React TypeScript .tsx' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
               ${canUseComponent(comp.id) ? 'TSX' : `${LOCK_ICON_SVG}<span>TSX</span>`}
             </button>
-            <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+            <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Sign in for any 3 free components/day or subscribe for unlimited'}">
               ${canUseComponent(comp.id) ? 'Framer' : `${LOCK_ICON_SVG}<span>Framer</span>`}
-            </button>
-            <button class="ok-btn-secondary btn-open-figma ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Edit in Figma (copy editable SVG layers or design tokens)' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
-              ${canUseComponent(comp.id) ? 'Figma' : `${LOCK_ICON_SVG}<span>Figma</span>`}
             </button>
             <button class="ok-btn-secondary btn-card-ai-prompt ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Open AI Remix Prompt (framevault-ui MCP)' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to unlock AI Remix Prompt`}">
               ${accessState.unlocked ? 'AI Prompt' : `${LOCK_ICON_SVG}<span>AI Prompt</span>`}
