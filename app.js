@@ -165,9 +165,10 @@
   }
 
   function promptAccessForComponent(compId, onReady) {
+    const priceLabel = accessState.price || '$4.99';
     if (!accessState.authenticated) {
-      openAuthModal('signin', {
-        notice: `Sign in for any 3 free components every day (HTML, React TSX & Framer), or subscribe (${accessState.price || '$4.99'}/mo) for unlimited access.`,
+      openAuthModal('signup', {
+        notice: `Create a free account (or sign in) to access any 3 components of your choice every day (HTML, React TSX & Framer), or get the complete license (${priceLabel} one-time, not monthly) for unlimited access.`,
         onAuthenticated: () => {
           if (canUseComponent(compId)) {
             if (typeof onReady === 'function') onReady();
@@ -178,7 +179,7 @@
       });
       return;
     }
-    showToast(`Daily free limit reached (3/3 used today) — subscribe (${accessState.price || '$4.99'}/mo) for unlimited components.`);
+    showToast(`Daily free limit reached (3/3 used today) — get the complete license (${priceLabel} one-time, not monthly) for unlimited components.`);
     openCheckoutModal(onReady, 'buy');
   }
 
@@ -758,13 +759,13 @@
               ? `<button class="ok-btn-secondary btn-open-images">Images</button>`
               : ''
             }
-            <button class="ok-btn-secondary btn-download-card ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download standalone .html' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+            <button class="ok-btn-secondary btn-download-card ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download standalone .html' : 'Create a free account for any 3 components/day, or get the complete license ($4.99 one-time)'}">
               ${canUseComponent(comp.id) ? 'HTML' : `${LOCK_ICON_SVG}<span>HTML</span>`}
             </button>
-            <button class="ok-btn-secondary btn-download-tsx ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download React TypeScript .tsx' : 'Sign in for 3 free components/day or subscribe for unlimited'}">
+            <button class="ok-btn-secondary btn-download-tsx ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Download React TypeScript .tsx' : 'Create a free account for any 3 components/day, or get the complete license ($4.99 one-time)'}">
               ${canUseComponent(comp.id) ? 'TSX' : `${LOCK_ICON_SVG}<span>TSX</span>`}
             </button>
-            <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Sign in for any 3 free components/day or subscribe for unlimited'}">
+            <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Create a free account for any 3 components/day, or get the complete license ($4.99 one-time)'}">
               ${canUseComponent(comp.id) ? 'Framer' : `${LOCK_ICON_SVG}<span>Framer</span>`}
             </button>
             <button class="ok-btn-secondary btn-card-ai-prompt ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Open AI Remix Prompt (framevault-ui MCP)' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to unlock AI Remix Prompt`}">
@@ -1259,8 +1260,8 @@
     if (!canUseComponent(comp.id)) {
       if (lockOverlay) lockOverlay.classList.remove('hidden');
       studioCodePre.textContent = (isTsx || isFramer)
-        ? `// Sign in for 3 free components/day or subscribe (${accessState.price || '$4.99'}/mo) for unlimited ${isFramer ? 'Framer Code Component' : 'React TypeScript (.tsx)'} source`
-        : `<!-- Sign in for 3 free components/day or subscribe (${accessState.price || '$4.99'}/mo) for unlimited HTML source -->`;
+        ? `// Create a free account for any 3 components/day, or get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited ${isFramer ? 'Framer Code Component' : 'React TypeScript (.tsx)'} source`
+        : `<!-- Create a free account for any 3 components/day, or get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited HTML source -->`;
       return;
     }
 
@@ -2514,7 +2515,14 @@
       navigateToPageSection('pricingSection', 'btnNavPricing');
     });
     document.getElementById('btnFreeBrowseScroll')?.addEventListener('click', () => {
-      navigateToGallerySection('all');
+      if (!accessState.authenticated) {
+        openAuthModal('signup', {
+          notice: 'Create a free account to access any 3 components of your choice every day (HTML, React TSX & Framer).',
+          onAuthenticated: () => navigateToGallerySection('all')
+        });
+      } else {
+        navigateToGallerySection('all');
+      }
     });
     document.getElementById('btnHeaderPricingCta')?.addEventListener('click', () => {
       if (accessState.unlocked) {
@@ -2828,9 +2836,14 @@
 
     const headerBtn = document.getElementById('btnHeaderPricingCta');
     if (headerBtn) {
-      headerBtn.textContent = unlocked ? 'All Access Unlocked' : `Get Access · ${priceLabel}`;
+      headerBtn.textContent = unlocked ? 'Complete License Active' : `Complete License · ${priceLabel}`;
       headerBtn.classList.toggle('ok-cta-blue', !unlocked);
       headerBtn.classList.toggle('ok-cta-unlocked', unlocked);
+    }
+
+    const freeBrowseBtn = document.getElementById('btnFreeBrowseScroll');
+    if (freeBrowseBtn) {
+      freeBrowseBtn.textContent = accessState.authenticated ? 'Browse Free Components (3/day)' : 'Create Free Account';
     }
 
     const bannerEl = document.getElementById('libraryUnlockBanner');
@@ -2842,8 +2855,8 @@
     const isTsxFormat = studioCodeFormat === 'tsx';
     const studioCanUse = canUseComponent(studioCompId);
     const studioLockHint = accessState.authenticated
-      ? `Daily free limit reached (3/3) — Subscribe (${priceLabel}/mo) for unlimited`
-      : `Sign in for 3 free components/day or subscribe (${priceLabel}/mo) for unlimited`;
+      ? `Daily free limit reached (3/3) — Get complete license (${priceLabel} one-time, not monthly) for unlimited`
+      : `Create a free account for any 3 components/day, or get the complete license (${priceLabel} one-time, not monthly)`;
 
     const studioDlBtn = document.getElementById('studioDownloadBtn');
     setLockedButtonLabel(
@@ -2887,7 +2900,7 @@
       'AI Prompt',
       unlocked,
       'Open AI Remix Prompt builder (framevault-ui MCP)',
-      `Locked — Subscribe (${priceLabel}/mo) to unlock AI Remix Prompts & MCP code access`
+      `Locked — Get complete license (${priceLabel} one-time, not monthly) to unlock AI Remix Prompts & MCP code access`
     );
 
     const studioCodeModeBtn = document.querySelector('[data-stage-mode="code"]');
@@ -2944,18 +2957,18 @@
 
     const studioOverlayBtn = document.getElementById('btnStudioUnlockOverlay');
     if (studioOverlayBtn) {
-      studioOverlayBtn.textContent = `Unlock All Access — ${priceLabel}`;
+      studioOverlayBtn.textContent = `Get Complete License — ${priceLabel}`;
     }
 
     const statusPill = document.getElementById('pricingStatusPill');
     if (statusPill) {
-      statusPill.textContent = unlocked ? 'Unlocked' : `${components.length} Components`;
+      statusPill.textContent = unlocked ? 'License Active' : `One-Time · ${components.length} Components`;
       statusPill.classList.toggle('unlocked', unlocked);
     }
 
     const unlockCardBtn = document.getElementById('btnUnlockLibraryCard');
     if (unlockCardBtn) {
-      unlockCardBtn.textContent = unlocked ? 'All Access Active' : `Unlock All Access — ${priceLabel}`;
+      unlockCardBtn.textContent = unlocked ? 'Complete License Active' : `Get Complete License — ${priceLabel}`;
       unlockCardBtn.disabled = unlocked;
     }
 
@@ -3019,7 +3032,7 @@
         : accessState.stripeConfigured
           ? 'Secured by Stripe Checkout'
           : 'Server-verified access';
-      footNote.innerHTML = `${gatewayLabel} · Downloads are enforced by <code>/api/export-html</code> (${escapeHtml(priceLabel)} one-time pass).`;
+      footNote.innerHTML = `${gatewayLabel} · Downloads are enforced by <code>/api/export-html</code> (${escapeHtml(priceLabel)} one-time complete license, not monthly).`;
     }
     if (resendBtn) {
       resendBtn.style.display = accessState.emailConfigured ? 'block' : 'none';
@@ -3032,8 +3045,8 @@
     if (accessKey !== lastSyncedAccessKey) {
       lastSyncedAccessKey = accessKey;
       const cardLockTip = accessState.authenticated
-        ? `Daily limit reached (3/3 used today) — Subscribe (${priceLabel}/mo) for unlimited`
-        : `Sign in for 3 free components/day or subscribe (${priceLabel}/mo) for unlimited`;
+        ? `Daily limit reached (3/3 used today) — Get complete license (${priceLabel} one-time, not monthly) for unlimited`
+        : `Create a free account for any 3 components/day, or get the complete license (${priceLabel} one-time, not monthly)`;
       document.querySelectorAll('.btn-download-card').forEach(btn => {
         const cid = btn.closest('.ok-card')?.dataset.id || null;
         setLockedButtonLabel(
@@ -3070,7 +3083,7 @@
           'AI Prompt',
           unlocked,
           'Open AI Remix Prompt (framevault-ui MCP)',
-          `Locked — Subscribe (${priceLabel}/mo) to unlock AI Remix Prompt`
+          `Locked — Get complete license (${priceLabel} one-time, not monthly) to unlock AI Remix Prompt`
         );
       });
       document.querySelectorAll('.btn-open-figma').forEach(btn => {
@@ -3155,7 +3168,7 @@
     }
     if (ddLicenseEl) {
       if (accessState.unlocked) {
-        ddLicenseEl.textContent = 'Unlimited Subscription Active';
+        ddLicenseEl.textContent = 'Complete License Active';
       } else if (accessState.dailyUsage) {
         const rem = Number(accessState.dailyUsage.remaining ?? 0);
         const lim = Number(accessState.dailyUsage.limit ?? 3);

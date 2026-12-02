@@ -298,7 +298,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
           allowed: false,
           status: 402,
           body: {
-            error: `Daily free limit reached (${FREE_DAILY_COMPONENT_LIMIT}/${FREE_DAILY_COMPONENT_LIMIT} components used today). Upgrade to All-Access Pass (${config.licensePriceDisplay}) for unlimited ${actionLabel}.`,
+            error: `Daily free limit reached (${FREE_DAILY_COMPONENT_LIMIT}/${FREE_DAILY_COMPONENT_LIMIT} components used today). Get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited ${actionLabel}.`,
             dailyLimitReached: true,
             dailyUsage: check.usage,
             priceCents: config.licensePriceCents,
@@ -1170,7 +1170,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
       const sessionUser = license ? null : verifySessionFromRequest(req, db);
       if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `Sign in for 3 free components/day or unlock unlimited access (${config.licensePriceDisplay} subscription).`,
+          error: `Create a free account (or sign in) for any 3 free components/day, or get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited access.`,
           authSuggested: true,
           dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
@@ -1234,7 +1234,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
       const sessionUser = license ? null : verifySessionFromRequest(req, db);
       if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `Sign in for 3 free components/day or unlock unlimited access (${config.licensePriceDisplay} subscription).`,
+          error: `Create a free account (or sign in) for any 3 free components/day, or get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited access.`,
           authSuggested: true,
           dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
@@ -1664,7 +1664,7 @@ ${nodesHtml}
       const sessionUser = license ? null : verifySessionFromRequest(req, db);
       if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `Sign in for 3 free components/day or unlock unlimited Figma exports (${config.licensePriceDisplay} subscription).`,
+          error: `Create a free account (or sign in) for any 3 free components/day, or get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited Figma exports.`,
           authSuggested: true,
           dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
@@ -1709,7 +1709,7 @@ ${nodesHtml}
       const sessionUser = license ? null : verifySessionFromRequest(req, db);
       if (!license && !sessionUser) {
         return sendJson(req, res, config, 402, {
-          error: `Sign in for 3 free components/day or unlock unlimited Figma downloads (${config.licensePriceDisplay} subscription).`,
+          error: `Create a free account (or sign in) for any 3 free components/day, or get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited Figma downloads.`,
           authSuggested: true,
           dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
           priceCents: config.licensePriceCents,
