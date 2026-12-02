@@ -168,7 +168,7 @@
     const priceLabel = accessState.price || '$4.99';
     if (!accessState.authenticated) {
       openAuthModal('signup', {
-        notice: `Create a free account (or sign in) to access any 3 components of your choice every day (HTML, React TSX & Framer), or get the complete license (${priceLabel} one-time, not monthly) for unlimited access.`,
+        notice: `Create a free account (or sign in) to access any 3 components of your choice every day (HTML, React TSX, Framer & MCP prompts), or get the complete license (${priceLabel} one-time, not monthly) for unlimited access.`,
         onAuthenticated: () => {
           if (canUseComponent(compId)) {
             if (typeof onReady === 'function') onReady();
@@ -768,8 +768,8 @@
             <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Create a free account for any 3 components/day, or get the complete license ($4.99 one-time)'}">
               ${canUseComponent(comp.id) ? 'Framer' : `${LOCK_ICON_SVG}<span>Framer</span>`}
             </button>
-            <button class="ok-btn-secondary btn-card-ai-prompt ${accessState.unlocked ? '' : 'ok-btn-locked'}" title="${accessState.unlocked ? 'Open AI Remix Prompt (framevault-ui MCP)' : `Locked — Pay ${escapeHtml(accessState.price || '$4.99')} to unlock AI Remix Prompt`}">
-              ${accessState.unlocked ? 'AI Prompt' : `${LOCK_ICON_SVG}<span>AI Prompt</span>`}
+            <button class="ok-btn-secondary btn-card-ai-prompt ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Open AI Remix Prompt (framevault-ui MCP)' : 'Create a free account for any 3 components/day (including MCP prompts), or get the complete license ($4.99 one-time)'}">
+              ${canUseComponent(comp.id) ? 'AI Prompt' : `${LOCK_ICON_SVG}<span>AI Prompt</span>`}
             </button>
           </div>
         </div>
@@ -2453,12 +2453,12 @@
       openFigmaModal(comp);
     });
 
-    // Studio Open AI MCP Remix Prompt Builder (gated behind All-Access license)
+    // Studio Open AI MCP Remix Prompt Builder (included in 3/day free account tier & Complete License)
     document.getElementById('studioMcpPromptBtn')?.addEventListener('click', () => {
       const comp = compMap.get(studioCompId);
       if (!comp) return;
-      if (!accessState.unlocked) {
-        openCheckoutModal(() => openAiPromptModal(comp));
+      if (!canUseComponent(comp.id)) {
+        promptAccessForComponent(comp.id, () => openAiPromptModal(comp));
         return;
       }
       openAiPromptModal(comp);
@@ -2517,7 +2517,7 @@
     document.getElementById('btnFreeBrowseScroll')?.addEventListener('click', () => {
       if (!accessState.authenticated) {
         openAuthModal('signup', {
-          notice: 'Create a free account to access any 3 components of your choice every day (HTML, React TSX & Framer).',
+          notice: 'Create a free account to access any 3 components of your choice every day (HTML, React TSX, Framer & MCP prompts).',
           onAuthenticated: () => navigateToGallerySection('all')
         });
       } else {
@@ -2898,9 +2898,9 @@
     setLockedButtonLabel(
       studioAiPromptBtn,
       'AI Prompt',
-      unlocked,
+      studioCanUse,
       'Open AI Remix Prompt builder (framevault-ui MCP)',
-      `Locked — Get complete license (${priceLabel} one-time, not monthly) to unlock AI Remix Prompts & MCP code access`
+      studioLockHint
     );
 
     const studioCodeModeBtn = document.querySelector('[data-stage-mode="code"]');
@@ -2940,19 +2940,21 @@
       'Copy SKILL.md',
       `Locked — Pay ${priceLabel} to unlock SKILL.md`
     );
+    const selectedPromptCompId = document.getElementById('mcpPromptCompSelect')?.value || components[0]?.id || null;
+    const canUseSelectedPrompt = canUseComponent(selectedPromptCompId);
     setLockedButtonLabel(
       document.getElementById('btnPreviewAgentPrompt'),
       'Preview',
-      unlocked,
+      canUseSelectedPrompt,
       'Preview and customize AI Remix Prompt',
-      `Locked — Pay ${priceLabel} to unlock AI Remix Prompts`
+      studioLockHint
     );
     setLockedButtonLabel(
       document.getElementById('btnCopyAgentPrompt'),
       'Copy Prompt',
-      unlocked,
+      canUseSelectedPrompt,
       'Copy AI Remix Prompt',
-      `Locked — Pay ${priceLabel} to unlock AI Remix Prompts`
+      studioLockHint
     );
 
     const studioOverlayBtn = document.getElementById('btnStudioUnlockOverlay');
@@ -3078,12 +3080,13 @@
         );
       });
       document.querySelectorAll('.btn-card-ai-prompt').forEach(btn => {
+        const cid = btn.closest('.ok-card')?.dataset.id || null;
         setLockedButtonLabel(
           btn,
           'AI Prompt',
-          unlocked,
+          canUseComponent(cid),
           'Open AI Remix Prompt (framevault-ui MCP)',
-          `Locked — Get complete license (${priceLabel} one-time, not monthly) to unlock AI Remix Prompt`
+          cardLockTip
         );
       });
       document.querySelectorAll('.btn-open-figma').forEach(btn => {
@@ -4604,8 +4607,8 @@
 
   function openAiPromptModal(comp) {
     if (!comp) return;
-    if (!accessState.unlocked) {
-      openCheckoutModal(() => openAiPromptModal(comp));
+    if (!canUseComponent(comp.id)) {
+      promptAccessForComponent(comp.id, () => openAiPromptModal(comp));
       return;
     }
     activeAiPromptCompId = comp.id;
@@ -4658,12 +4661,14 @@
     const selectEl = document.getElementById('mcpPromptCompSelect');
     const previewEl = document.getElementById('mcpPromptPreview');
     if (!previewEl) return;
-    if (!accessState.unlocked) {
-      previewEl.textContent = `Locked — Unlock FrameVault All-Access (${accessState.price || '$4.99'}) to generate & copy AI Remix Prompts.`;
-      return;
-    }
     const comp = compMap.get(selectEl?.value) || components[0];
     if (!comp) return;
+    if (!canUseComponent(comp.id)) {
+      previewEl.textContent = accessState.authenticated
+        ? `Daily free limit reached (3/3 used today) — Get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited MCP prompts.`
+        : `Create a free account to access any 3 components/day (including MCP prompts), or get the complete license (${accessState.price || '$4.99'} one-time, not monthly).`;
+      return;
+    }
     previewEl.textContent = buildMcpPromptText(comp);
   }
 
@@ -4771,8 +4776,8 @@
       const selId = document.getElementById('mcpPromptCompSelect')?.value;
       const comp = compMap.get(selId) || components[0];
       if (!comp) return;
-      if (!accessState.unlocked) {
-        openCheckoutModal(() => openAiPromptModal(comp));
+      if (!canUseComponent(comp.id)) {
+        promptAccessForComponent(comp.id, () => openAiPromptModal(comp));
         return;
       }
       openAiPromptModal(comp);
@@ -4782,8 +4787,8 @@
       const selId = document.getElementById('mcpPromptCompSelect')?.value;
       const comp = compMap.get(selId) || components[0];
       if (!comp) return;
-      if (!accessState.unlocked) {
-        openCheckoutModal(() => copyMcpAgentPrompt(comp, {}, btnEl));
+      if (!canUseComponent(comp.id)) {
+        promptAccessForComponent(comp.id, () => copyMcpAgentPrompt(comp, {}, btnEl));
         return;
       }
       copyMcpAgentPrompt(comp, {}, btnEl);
