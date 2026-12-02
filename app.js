@@ -371,20 +371,12 @@
   }
 
   function pauseAllGalleryIframes(paused) {
-    mainSectionsContainer.querySelectorAll('.ok-card').forEach(cardEl => {
-      const compId = cardEl.getAttribute('data-id');
-      const isInteractive = cardEl.classList.contains('is-interactive');
-      const ifr = cardEl.querySelector('.ok-card-iframe');
-      const vid = cardEl.querySelector('.ok-card-video');
+    mainSectionsContainer.querySelectorAll('.ok-card-iframe').forEach(ifr => {
+      const compId = ifr.getAttribute('data-comp-id');
       if (paused) {
-        if (ifr) setIframePaused(ifr, true);
-        if (vid && !vid.paused) vid.pause();
+        setIframePaused(ifr, true);
       } else if (compId && visibleCardIds.has(compId)) {
-        if (isInteractive && ifr && ifr.getAttribute('src')) {
-          setIframePaused(ifr, false);
-        } else if (!isInteractive && vid && vid.getAttribute('src')) {
-          vid.play().catch(() => {});
-        }
+        setIframePaused(ifr, false);
       }
     });
   }
@@ -697,27 +689,21 @@
     const totalParams = countComponentControls(comp);
     const state = getRuntimeStatePayload(comp);
     const isMod = customizedSet.has(comp.id);
-    const hasVideo = Boolean(comp.videoPath);
-    const videoUrl = hasVideo ? encodeURI('/' + String(comp.videoPath).replace(/^\/+/, '')) : '';
 
     const ef = state.effects;
     const col = state.colours;
 
     return `
-      <article class="ok-card ${isMod ? 'is-customized' : ''} ${hasVideo ? 'has-video' : 'no-video'}" data-id="${comp.id}">
-        <!-- 4:3 Showcase Tile (Looped Video Preview -> Click to Load Interactive) -->
+      <article class="ok-card ${isMod ? 'is-customized' : ''}" data-id="${comp.id}">
+        <!-- 4:3 Interactive Showcase Tile (Original Component Only) -->
         <div class="ok-card-media-shell">
           <div class="ok-card-overlay-bar">
             <div class="ok-card-badges">
               <span class="ok-pill-glass">${escapeHtml(comp.name)}</span>
               <span class="ok-pill-glass">${escapeHtml(comp.engine.split(' ')[0])}</span>
-              <span class="ok-pill-glass ok-pill-live">Live</span>
               <span class="ok-pill-glass ok-pill-modified">Edited</span>
             </div>
             <div class="ok-card-top-actions">
-              <button class="ok-card-float-btn btn-exit-interactive" title="Return to preview">
-                ${hasVideo ? 'Video' : 'Close'}
-              </button>
               <button class="ok-card-float-btn btn-reset-card" title="Reset Component Parameters">
                 Reset
               </button>
@@ -726,17 +712,7 @@
 
           <div class="ok-card-viewport" style="background-color: ${state.colours.backgroundColor};">
             <div class="ok-card-stage-inner" style="transform: perspective(${ef.perspective}px) scale(${ef.scale}) rotateX(${ef.tiltX}deg) rotateY(${ef.tiltY}deg) rotateZ(${ef.rotateZ}deg);">
-              ${hasVideo
-                ? `<video class="ok-card-video" data-comp-id="${comp.id}" data-video-src="${escapeHtml(videoUrl)}" autoplay loop muted playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="metadata"></video>`
-                : `<div class="ok-card-placeholder">
-                     <span class="ok-card-placeholder-title">${escapeHtml(comp.displayTitle)}</span>
-                     <span class="ok-card-placeholder-hint">Click to interact</span>
-                   </div>`
-              }
               <iframe class="ok-card-iframe" data-comp-id="${comp.id}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
-            </div>
-            <div class="ok-card-interact-overlay" role="button" tabindex="0" aria-label="Click to load interactive preview for ${escapeHtml(comp.displayTitle)}">
-              <span class="ok-card-interact-pill">Click to interact</span>
             </div>
             <div class="ok-card-tint-layer" style="background-color: ${col.tintColor}; opacity: ${(col.tintOpacity / 100).toFixed(2)};"></div>
           </div>
@@ -827,7 +803,6 @@
     disconnectGallerySentinel();
 
     let added = 0;
-    const newCards = [];
     const newIframes = [];
 
     while (galleryPlanSecIdx < galleryPlan.length && added < GALLERY_BATCH_SIZE) {
@@ -860,9 +835,7 @@
         gridEl.insertAdjacentHTML('beforeend', htmlChunk);
         const startIdx = gridEl.children.length - slice.length;
         for (let i = Math.max(0, startIdx); i < gridEl.children.length; i++) {
-          const cardEl = gridEl.children[i];
-          newCards.push(cardEl);
-          const ifr = cardEl.querySelector('.ok-card-iframe');
+          const ifr = gridEl.children[i].querySelector('.ok-card-iframe');
           if (ifr) newIframes.push(ifr);
         }
       }
@@ -888,8 +861,8 @@
     }
 
     if (cardObserver) {
-      for (let i = 0; i < newCards.length; i++) {
-        cardObserver.observe(newCards[i]);
+      for (let i = 0; i < newIframes.length; i++) {
+        cardObserver.observe(newIframes[i]);
       }
     }
 
@@ -1019,10 +992,6 @@
       const comp = compMap.get(compId);
       if (!comp) return;
 
-      if (e.target.closest('.btn-exit-interactive')) {
-        deactivateCardInteraction(cardEl);
-        return;
-      }
       if (e.target.closest('.btn-reset-card')) {
         resetComponentToDefault(comp);
         const iframeEl = cardEl.querySelector('.ok-card-iframe');
@@ -1032,10 +1001,6 @@
         updateGridCardVisuals(comp);
         updateModifiedCountBadge();
         showToast(`Reset ${comp.name} to defaults`);
-        return;
-      }
-      if (e.target.closest('.ok-card-interact-overlay') || (!cardEl.classList.contains('is-interactive') && (e.target.closest('.ok-card-viewport') || e.target.closest('.ok-card-title')))) {
-        activateCardInteraction(cardEl, comp);
         return;
       }
       if (e.target.closest('.btn-open-studio')) {
@@ -1082,16 +1047,6 @@
       }
     });
 
-    mainSectionsContainer.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      const overlay = e.target.closest('.ok-card-interact-overlay');
-      if (!overlay) return;
-      e.preventDefault();
-      const cardEl = overlay.closest('.ok-card');
-      const comp = cardEl ? compMap.get(cardEl.getAttribute('data-id')) : null;
-      if (cardEl && comp) activateCardInteraction(cardEl, comp);
-    });
-
     mainSectionsContainer.addEventListener('input', async (e) => {
       const target = e.target;
       if (!target || target.tagName !== 'INPUT') return;
@@ -1119,9 +1074,6 @@
       else if (isGlow) comp.controlParameterSet.effects.glowIntensity.value = parseInt(rawVal, 10);
 
       customizedSet.add(comp.id);
-      if (!cardEl.classList.contains('is-interactive')) {
-        activateCardInteraction(cardEl, comp);
-      }
       updateGridCardVisuals(comp);
       updateModifiedCountBadge();
     });
@@ -1129,161 +1081,59 @@
 
   let cardObserver = null;
   const visibleCardIds = new Set();
-
-  function removeIdFromPool(pool, compId) {
-    const idx = pool.indexOf(compId);
-    if (idx !== -1) pool.splice(idx, 1);
-  }
-
-  let videoAutoplayUnlockBound = false;
-  function bindVideoAutoplayUnlock() {
-    if (videoAutoplayUnlockBound) return;
-    videoAutoplayUnlockBound = true;
-    const unlock = () => {
-      mainSectionsContainer?.querySelectorAll('.ok-card.has-video:not(.is-interactive)').forEach(cardEl => {
-        const compId = cardEl.getAttribute('data-id');
-        if (compId && visibleCardIds.has(compId)) {
-          ensureCardVideoPlaying(cardEl);
-        }
-      });
-    };
-    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
-    window.addEventListener('touchstart', unlock, { once: true, passive: true });
-    window.addEventListener('keydown', unlock, { once: true, passive: true });
-  }
-
-  function ensureCardVideoPlaying(cardEl) {
-    if (!cardEl || cardEl.classList.contains('is-interactive') || studioCompId) return;
-    const videoEl = cardEl.querySelector('.ok-card-video');
-    if (!videoEl) return;
-
-    videoEl.muted = true;
-    videoEl.defaultMuted = true;
-    videoEl.loop = true;
-    videoEl.playsInline = true;
-    videoEl.controls = false;
-    videoEl.removeAttribute('controls');
-
-    if (!videoEl.__okLoopBound) {
-      videoEl.__okLoopBound = true;
-      videoEl.addEventListener('loadeddata', () => {
-        if (!cardEl.classList.contains('is-interactive') && !studioCompId) {
-          videoEl.play().catch(() => bindVideoAutoplayUnlock());
-        }
-      });
-      videoEl.addEventListener('ended', () => {
-        if (!cardEl.classList.contains('is-interactive') && !studioCompId) {
-          videoEl.currentTime = 0;
-          videoEl.play().catch(() => {});
-        }
-      });
-    }
-
-    const src = videoEl.getAttribute('data-video-src');
-    if (src && !videoEl.getAttribute('src')) {
-      videoEl.src = src;
-    }
-    if (videoEl.getAttribute('src')) {
-      const p = videoEl.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => bindVideoAutoplayUnlock());
-      }
-    }
-  }
-
-  function deactivateCardInteraction(cardEl) {
-    if (!cardEl) return;
-    const compId = cardEl.getAttribute('data-id');
-    cardEl.classList.remove('is-interactive');
-    const iframeEl = cardEl.querySelector('.ok-card-iframe');
-    if (iframeEl) {
-      iframeEl.removeAttribute('src');
-    }
-    if (compId) {
-      removeIdFromPool(activeWebGLIds, compId);
-      removeIdFromPool(activeNonWebGLIds, compId);
-      if (visibleCardIds.has(compId)) {
-        ensureCardVideoPlaying(cardEl);
-      }
-    }
-  }
-
-  function activateCardInteraction(cardEl, comp) {
-    if (!cardEl || !comp) return;
-    const compId = comp.id;
-    const iframeEl = cardEl.querySelector('.ok-card-iframe');
-    if (!iframeEl) return;
-
-    const videoEl = cardEl.querySelector('.ok-card-video');
-    if (videoEl && !videoEl.paused) {
-      videoEl.pause();
-    }
-
-    cardEl.classList.add('is-interactive');
-    const stageInner = iframeEl.closest('.ok-card-stage-inner');
-    scaleCardIframe(stageInner, iframeEl);
-
-    if (iframeEl.getAttribute('src')) {
-      if (!studioCompId) setIframePaused(iframeEl, false);
-      return;
-    }
-
-    const evictFromPool = (pool, cap) => {
-      removeIdFromPool(pool, compId);
-      while (pool.length >= cap) {
-        const evictIdx = pool.findIndex(id => !visibleCardIds.has(id) && id !== compId);
-        const victimIdx = evictIdx !== -1 ? evictIdx : 0;
-        const victimId = pool.splice(victimIdx, 1)[0];
-        const victimCard = mainSectionsContainer.querySelector(`.ok-card[data-id="${victimId}"]`);
-        if (victimCard) {
-          deactivateCardInteraction(victimCard);
-        }
-      }
-      pool.push(compId);
-    };
-
-    const isWebGL = comp.engine.indexOf('WEBGL') !== -1;
-    if (isWebGL) {
-      evictFromPool(activeWebGLIds, MAX_ACTIVE_WEBGL_IFRAMES);
-    } else {
-      evictFromPool(activeNonWebGLIds, MAX_ACTIVE_OTHER_IFRAMES);
-    }
-
-    mountPreviewIframe(iframeEl, comp, customizedSet.has(comp.id));
-  }
-
   function setupInteractiveCardObserver() {
     if (cardObserver) cardObserver.disconnect();
     visibleCardIds.clear();
     activeWebGLIds.length = 0;
     activeNonWebGLIds.length = 0;
 
+    const evictFromPool = (pool, cap, compId) => {
+      while (pool.length >= cap) {
+        const evictIdx = pool.findIndex(id => !visibleCardIds.has(id) && id !== compId);
+        const victimIdx = evictIdx !== -1 ? evictIdx : 0;
+        const victimId = pool.splice(victimIdx, 1)[0];
+        const victimEl = mainSectionsContainer.querySelector(`.ok-card-iframe[data-comp-id="${victimId}"]`);
+        if (victimEl) victimEl.removeAttribute('src');
+      }
+      pool.push(compId);
+    };
+
+    const mountInteractiveCard = (iframeEl) => {
+      if (!iframeEl) return;
+      const compId = iframeEl.getAttribute('data-comp-id');
+      const comp = compMap.get(compId);
+      if (!comp) return;
+      const stageInner = iframeEl.closest('.ok-card-stage-inner');
+      scaleCardIframe(stageInner, iframeEl);
+
+      if (iframeEl.getAttribute('src')) {
+        if (!studioCompId) setIframePaused(iframeEl, false);
+        return;
+      }
+
+      const isWebGL = comp.engine.indexOf('WEBGL') !== -1;
+      if (isWebGL) {
+        evictFromPool(activeWebGLIds, MAX_ACTIVE_WEBGL_IFRAMES, compId);
+      } else {
+        evictFromPool(activeNonWebGLIds, MAX_ACTIVE_OTHER_IFRAMES, compId);
+      }
+
+      mountPreviewIframe(iframeEl, comp, customizedSet.has(comp.id));
+    };
+
     cardObserver = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
-        const cardEl = entry.target;
-        const compId = cardEl.getAttribute('data-id');
-        const isInteractive = cardEl.classList.contains('is-interactive');
-        const iframeEl = cardEl.querySelector('.ok-card-iframe');
-        const videoEl = cardEl.querySelector('.ok-card-video');
-
+        const ifr = entry.target;
+        const compId = ifr.getAttribute('data-comp-id');
         if (entry.isIntersecting) {
           if (compId) visibleCardIds.add(compId);
-          if (isInteractive && iframeEl && iframeEl.getAttribute('src')) {
-            if (!studioCompId) setIframePaused(iframeEl, false);
-          } else {
-            ensureCardVideoPlaying(cardEl);
-          }
+          mountInteractiveCard(ifr);
         } else {
           if (compId) visibleCardIds.delete(compId);
-          if (videoEl && !videoEl.paused) {
-            videoEl.pause();
-          }
-          if (iframeEl && iframeEl.getAttribute('src')) {
-            setIframePaused(iframeEl, true);
-          }
+          setIframePaused(ifr, true);
         }
       });
-    }, { rootMargin: '120px 0px', threshold: 0.01 });
+    }, { rootMargin: '80px 0px', threshold: 0.01 });
   }
 
   // ========================================================================
