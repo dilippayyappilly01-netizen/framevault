@@ -506,6 +506,7 @@
             <button class="ok-seg-btn active" data-code-format="html">HTML</button>
             <button class="ok-seg-btn" data-code-format="tsx">React TSX</button>
             <button class="ok-seg-btn" data-code-format="framer">Framer</button>
+            <button class="ok-seg-btn" data-code-format="cli">CLI</button>
           </div>
 
           <button class="ok-btn-secondary" id="studioResetBtn">Reset</button>
@@ -533,9 +534,41 @@
                 <button class="ok-seg-btn active" data-code-format="html">HTML</button>
                 <button class="ok-seg-btn" data-code-format="tsx">React TSX</button>
                 <button class="ok-seg-btn" data-code-format="framer">Framer</button>
+                <button class="ok-seg-btn" data-code-format="cli">CLI</button>
               </div>
             </div>
             <pre class="ok-code-pre" id="studioCodePre"></pre>
+            <div class="ok-cli-pane" id="studioCliPane" style="display:none;">
+              <div class="ok-cli-card">
+                <div class="ok-cli-card-head">
+                  <div class="ok-cli-pm-tabs" id="studioCliPmTabs" role="tablist" aria-label="Package Manager">
+                    <button type="button" class="ok-cli-pm-tab active" data-cli-pm="pnpm" role="tab" aria-selected="true">pnpm</button>
+                    <button type="button" class="ok-cli-pm-tab" data-cli-pm="npm" role="tab" aria-selected="false">npm</button>
+                    <button type="button" class="ok-cli-pm-tab" data-cli-pm="yarn" role="tab" aria-selected="false">yarn</button>
+                    <button type="button" class="ok-cli-pm-tab" data-cli-pm="bun" role="tab" aria-selected="false">bun</button>
+                  </div>
+                  <button type="button" class="ok-cli-copy-btn" id="studioCliCopyCmdBtn" title="Copy CLI install command">Copy</button>
+                </div>
+                <div class="ok-cli-cmd-wrap">
+                  <span class="ok-cli-prompt" aria-hidden="true">$</span>
+                  <code class="ok-cli-cmd" id="studioCliCmdText">Generating CLI command...</code>
+                </div>
+              </div>
+
+              <div class="ok-cli-meta-row">
+                <span class="ok-cli-meta-pill" id="studioCliTargetPill">components/framevault/Component.tsx</span>
+                <span class="ok-cli-meta-pill ok-cli-meta-pill-accent" id="studioCliCustomBadge" style="display:none;">Studio edits baked in</span>
+                <span class="ok-cli-meta-note">Works with Next.js, Vite, React &amp; shadcn/ui</span>
+              </div>
+
+              <div class="ok-cli-card ok-cli-usage-card">
+                <div class="ok-cli-card-head">
+                  <span class="ok-cli-section-label">Usage</span>
+                  <button type="button" class="ok-cli-copy-btn" id="studioCliCopyUsageBtn" title="Copy React usage snippet">Copy</button>
+                </div>
+                <pre class="ok-cli-usage-pre" id="studioCliUsagePre"></pre>
+              </div>
+            </div>
             <div class="ok-code-lock-overlay" id="studioCodeLockOverlay">
               <div class="ok-lock-card">
                 <span class="ok-pill-pro">Complete License · <span data-price-text>$4.99</span> one-time</span>

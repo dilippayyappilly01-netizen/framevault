@@ -45,7 +45,16 @@
   let studioCompId = null;
   let studioTab = 'speeds'; // 'speeds' | 'effects' | 'colours' | 'html'
   let studioStageMode = 'live'; // 'live' | 'code' | 'split'
-  let studioCodeFormat = 'html'; // 'html' | 'tsx' | 'framer'
+  let studioCodeFormat = 'html'; // 'html' | 'tsx' | 'framer' | 'cli'
+  const CLI_PACKAGE_MANAGERS = ['pnpm', 'npm', 'yarn', 'bun'];
+  let studioCliPm = (() => {
+    try {
+      const saved = localStorage.getItem('fv_cli_pm');
+      if (CLI_PACKAGE_MANAGERS.includes(saved)) return saved;
+    } catch (_) {}
+    return 'pnpm';
+  })();
+  let studioCliData = null;
   let studioBackdropPreset = 'none'; // 'none' | 'dark-grad' | 'indigo' | 'light-paper' | 'warm-sand' | 'sunset'
 
   const STUDIO_BACKDROPS = {
@@ -470,6 +479,34 @@
     };
   }
 
+  async function fetchCliInstall(comp) {
+    const res = await fetch('/api/cli/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: comp.id,
+        controlParameterSet: customizedSet.has(comp.id) ? comp.controlParameterSet : null
+      })
+    });
+    if (res.status === 402) {
+      const errData = await res.json().catch(() => ({}));
+      if (errData.dailyUsage) applyDailyUsageFromResponse(errData.dailyUsage);
+      return {
+        locked: true,
+        dailyLimitReached: Boolean(errData.dailyLimitReached)
+      };
+    }
+    if (!res.ok) {
+      throw new Error('Unable to generate CLI install command');
+    }
+    const data = await res.json();
+    if (data.dailyUsage) applyDailyUsageFromResponse(data.dailyUsage);
+    return {
+      locked: false,
+      ...data
+    };
+  }
+
   // ========================================================================
   // APPLY VISUAL STATE TO CARD IN GALLERY GRID
   // ========================================================================
@@ -768,6 +805,9 @@
             <button class="ok-btn-secondary btn-copy-framer ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Copy Framer Code Component (.tsx)' : 'Create a free account for any 3 components/day, or get the complete license ($4.99 one-time)'}">
               ${canUseComponent(comp.id) ? 'Framer' : `${LOCK_ICON_SVG}<span>Framer</span>`}
             </button>
+            <button class="ok-btn-secondary btn-open-cli ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Install via CLI (pnpm, npm, yarn, bun)' : 'Create a free account for any 3 components/day, or get the complete license ($4.99 one-time)'}">
+              ${canUseComponent(comp.id) ? 'CLI' : `${LOCK_ICON_SVG}<span>CLI</span>`}
+            </button>
             <button class="ok-btn-secondary btn-card-ai-prompt ${canUseComponent(comp.id) ? '' : 'ok-btn-locked'}" title="${canUseComponent(comp.id) ? 'Open AI Remix Prompt (framevault-ui MCP)' : 'Create a free account for any 3 components/day (including MCP prompts), or get the complete license ($4.99 one-time)'}">
               ${canUseComponent(comp.id) ? 'AI Prompt' : `${LOCK_ICON_SVG}<span>AI Prompt</span>`}
             </button>
@@ -1036,6 +1076,29 @@
         copyComponentHtml(comp, 'framer');
         return;
       }
+      if (e.target.closest('.btn-open-cli')) {
+        const launchCli = () => {
+          studioCodeFormat = 'cli';
+          studioStageMode = 'split';
+          document.querySelectorAll('[data-code-format]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-code-format') === 'cli');
+          });
+          document.querySelectorAll('[data-stage-mode]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-stage-mode') === 'split');
+          });
+          if (studioStagePane) {
+            studioStagePane.classList.remove('mode-live', 'mode-code', 'mode-split');
+            studioStagePane.classList.add('mode-split');
+          }
+          openStudio(comp.id);
+        };
+        if (!canUseComponent(comp.id)) {
+          promptAccessForComponent(comp.id, launchCli);
+        } else {
+          launchCli();
+        }
+        return;
+      }
       if (e.target.closest('.btn-card-ai-prompt')) {
         openAiPromptModal(comp);
         return;
@@ -1242,34 +1305,99 @@
     renderStudioControls(comp);
   }
 
+  function renderStudioCliView(data) {
+    const cmdEl = document.getElementById('studioCliCmdText');
+    const targetEl = document.getElementById('studioCliTargetPill');
+    const customBadgeEl = document.getElementById('studioCliCustomBadge');
+    const usageEl = document.getElementById('studioCliUsagePre');
+
+    document.querySelectorAll('[data-cli-pm]').forEach(btn => {
+      const active = btn.getAttribute('data-cli-pm') === studioCliPm;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    if (!data || !data.commands) {
+      if (cmdEl) cmdEl.textContent = 'Generating CLI install command...';
+      if (usageEl) usageEl.textContent = '';
+      if (customBadgeEl) customBadgeEl.style.display = 'none';
+      return;
+    }
+
+    if (cmdEl) {
+      cmdEl.textContent = data.commands[studioCliPm] || data.commands.pnpm || '';
+    }
+    if (targetEl) {
+      targetEl.textContent = data.targetPath || `components/framevault/${data.filename || 'Component.tsx'}`;
+    }
+    if (customBadgeEl) {
+      customBadgeEl.style.display = data.customized ? 'inline-flex' : 'none';
+    }
+    if (usageEl) {
+      usageEl.textContent = data.usageSnippet || '';
+    }
+  }
+
   function updateStudioCodeView(comp, immediate = false) {
     if (!studioCodePre) return;
+    const isCli = studioCodeFormat === 'cli';
     const isFramer = studioCodeFormat === 'framer';
     const isTsx = studioCodeFormat === 'tsx';
+    const cliPane = document.getElementById('studioCliPane');
+    if (cliPane) cliPane.style.display = isCli ? 'flex' : 'none';
+    studioCodePre.style.display = isCli ? 'none' : '';
+
     const headerTitle = document.getElementById('studioCodeHeaderTitle');
     if (headerTitle) {
-      headerTitle.textContent = isFramer
-        ? 'Generated Framer Code Component (.framer.tsx)'
-        : isTsx
-          ? 'Generated TypeScript + React (.tsx) Component'
-          : 'Generated Standalone HTML Output';
+      headerTitle.textContent = isCli
+        ? 'Install via CLI (pnpm · npm · yarn · bun)'
+        : isFramer
+          ? 'Generated Framer Code Component (.framer.tsx)'
+          : isTsx
+            ? 'Generated TypeScript + React (.tsx) Component'
+            : 'Generated Standalone HTML Output';
     }
     const lockOverlay = document.getElementById('studioCodeLockOverlay');
     const stagePane = document.getElementById('studioStagePane');
     const codeVisible = stagePane && (stagePane.classList.contains('mode-code') || stagePane.classList.contains('mode-split'));
     if (!canUseComponent(comp.id)) {
       if (lockOverlay) lockOverlay.classList.remove('hidden');
-      studioCodePre.textContent = (isTsx || isFramer)
-        ? `// Create a free account for any 3 components/day, or get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited ${isFramer ? 'Framer Code Component' : 'React TypeScript (.tsx)'} source`
-        : `<!-- Create a free account for any 3 components/day, or get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited HTML source -->`;
+      if (isCli) {
+        studioCliData = null;
+        const slugHint = String(comp.id || comp.name || 'component').replace(/__/g, '-').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+        const originHint = window.location.origin || 'https://framevault.dev';
+        const placeholderUrl = `${originHint}/r/${slugHint}.json`;
+        renderStudioCliView({
+          targetPath: `components/framevault/${comp.name || 'Component'}.tsx`,
+          customized: false,
+          commands: {
+            pnpm: `pnpm dlx shadcn@latest add ${placeholderUrl}`,
+            npm: `npx shadcn@latest add ${placeholderUrl}`,
+            yarn: `yarn dlx shadcn@latest add ${placeholderUrl}`,
+            bun: `bunx --bun shadcn@latest add ${placeholderUrl}`
+          },
+          usageSnippet: `// Sign in for 3 free components/day or unlock the complete license (${accessState.price || '$4.99'} one-time) to copy your CLI command.`
+        });
+      } else {
+        studioCodePre.textContent = (isTsx || isFramer)
+          ? `// Create a free account for any 3 components/day, or get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited ${isFramer ? 'Framer Code Component' : 'React TypeScript (.tsx)'} source`
+          : `<!-- Create a free account for any 3 components/day, or get the complete license (${accessState.price || '$4.99'} one-time, not monthly) for unlimited HTML source -->`;
+      }
       return;
     }
 
     if (lockOverlay) lockOverlay.classList.add('hidden');
     if (!codeVisible && !accessState.unlocked) {
-      studioCodePre.textContent = isTsx || isFramer
-        ? '// Switch to Split or Code view to inspect source (uses 1 of your 3 daily free components).'
-        : '<!-- Switch to Split or Code view to inspect source (uses 1 of your 3 daily free components). -->';
+      if (isCli) {
+        studioCliData = null;
+        renderStudioCliView(null);
+        const cmdEl = document.getElementById('studioCliCmdText');
+        if (cmdEl) cmdEl.textContent = 'Switch to Split or Code view to generate CLI command (uses 1 of your 3 daily free components).';
+      } else {
+        studioCodePre.textContent = isTsx || isFramer
+          ? '// Switch to Split or Code view to inspect source (uses 1 of your 3 daily free components).'
+          : '<!-- Switch to Split or Code view to inspect source (uses 1 of your 3 daily free components). -->';
+      }
       return;
     }
 
@@ -1277,6 +1405,20 @@
       const seq = ++sourceFetchSeq;
       const fmt = studioCodeFormat;
       try {
+        if (fmt === 'cli') {
+          const cliResult = await fetchCliInstall(comp);
+          if (seq !== sourceFetchSeq || studioCompId !== comp.id || fmt !== studioCodeFormat) return;
+          if (cliResult.locked) {
+            if (!cliResult.dailyLimitReached) {
+              accessState.unlocked = false;
+            }
+            syncAccessUI();
+            return;
+          }
+          studioCliData = cliResult;
+          renderStudioCliView(cliResult);
+          return;
+        }
         const result = await fetchLicensedSource(comp, fmt);
         if (seq !== sourceFetchSeq || studioCompId !== comp.id || fmt !== studioCodeFormat) return;
         if (result.locked) {
@@ -1287,18 +1429,28 @@
         studioCodePre.textContent = result.code || result.html;
       } catch (_) {
         if (seq === sourceFetchSeq) {
-          studioCodePre.textContent = isTsx
-            ? '// Unable to load React TypeScript source from server'
-            : '<!-- Unable to load component source from server -->';
+          if (fmt === 'cli') {
+            const cmdEl = document.getElementById('studioCliCmdText');
+            if (cmdEl) cmdEl.textContent = 'Unable to generate CLI command from server';
+          } else {
+            studioCodePre.textContent = isTsx
+              ? '// Unable to load React TypeScript source from server'
+              : '<!-- Unable to load component source from server -->';
+          }
         }
       }
     };
 
     clearTimeout(sourceFetchTimer);
     if (immediate) {
-      studioCodePre.textContent = isTsx
-        ? '// Compiling customized TypeScript + React (.tsx) on server...'
-        : '<!-- Compiling customized HTML on server... -->';
+      if (isCli) {
+        studioCliData = null;
+        renderStudioCliView(null);
+      } else {
+        studioCodePre.textContent = isTsx
+          ? '// Compiling customized TypeScript + React (.tsx) on server...'
+          : '<!-- Compiling customized HTML on server... -->';
+      }
       runFetch();
     } else {
       sourceFetchTimer = setTimeout(runFetch, 180);
@@ -2373,19 +2525,81 @@
         });
         studioStagePane.classList.remove('mode-live', 'mode-code', 'mode-split');
         studioStagePane.classList.add(`mode-${studioStageMode}`);
+        if ((studioStageMode === 'code' || studioStageMode === 'split') && studioCompId) {
+          const comp = compMap.get(studioCompId);
+          if (comp) updateStudioCodeView(comp, true);
+        }
       });
     });
 
-    // Studio Output Code Format (HTML vs React TSX vs Framer)
+    // Studio Output Code Format (HTML vs React TSX vs Framer vs CLI)
     document.querySelectorAll('[data-code-format]').forEach(btn => {
       btn.addEventListener('click', () => {
         const raw = btn.getAttribute('data-code-format');
-        studioCodeFormat = raw === 'framer' ? 'framer' : raw === 'tsx' ? 'tsx' : 'html';
+        studioCodeFormat = raw === 'cli' ? 'cli' : raw === 'framer' ? 'framer' : raw === 'tsx' ? 'tsx' : 'html';
         document.querySelectorAll('[data-code-format]').forEach(b => {
           b.classList.toggle('active', b.getAttribute('data-code-format') === studioCodeFormat);
         });
+        if (studioCodeFormat === 'cli' && studioStageMode === 'live' && studioStagePane) {
+          studioStageMode = 'split';
+          document.querySelectorAll('[data-stage-mode]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-stage-mode') === studioStageMode);
+          });
+          studioStagePane.classList.remove('mode-live', 'mode-code', 'mode-split');
+          studioStagePane.classList.add('mode-split');
+        }
         syncAccessUI();
       });
+    });
+
+    // Studio CLI Package Manager Tabs (pnpm / npm / yarn / bun)
+    document.querySelectorAll('[data-cli-pm]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pm = btn.getAttribute('data-cli-pm');
+        if (!CLI_PACKAGE_MANAGERS.includes(pm)) return;
+        studioCliPm = pm;
+        try {
+          localStorage.setItem('fv_cli_pm', pm);
+        } catch (_) {}
+        renderStudioCliView(studioCliData);
+      });
+    });
+
+    // Studio CLI Copy Command & Usage Buttons
+    document.getElementById('studioCliCopyCmdBtn')?.addEventListener('click', async (e) => {
+      const comp = compMap.get(studioCompId);
+      if (!comp) return;
+      if (!canUseComponent(comp.id)) {
+        promptAccessForComponent(comp.id, () => updateStudioCodeView(comp, true));
+        return;
+      }
+      const cmd = studioCliData?.commands?.[studioCliPm];
+      if (!cmd) return;
+      await copyTextSafe(cmd, `Copied ${studioCliPm} CLI command for ${comp.name}`);
+      const btn = e.currentTarget;
+      if (btn) {
+        btn.classList.add('copied');
+        btn.textContent = 'Copied';
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.textContent = 'Copy';
+        }, 1600);
+      }
+    });
+
+    document.getElementById('studioCliCopyUsageBtn')?.addEventListener('click', async (e) => {
+      const snippet = studioCliData?.usageSnippet;
+      if (!snippet) return;
+      await copyTextSafe(snippet, 'Copied React usage snippet');
+      const btn = e.currentTarget;
+      if (btn) {
+        btn.classList.add('copied');
+        btn.textContent = 'Copied';
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.textContent = 'Copy';
+        }, 1600);
+      }
     });
 
     // Studio Viewport Size Presets
@@ -2851,6 +3065,7 @@
       bannerEl.classList.toggle('hidden', unlocked);
     }
 
+    const isCliFormat = studioCodeFormat === 'cli';
     const isFramerFormat = studioCodeFormat === 'framer';
     const isTsxFormat = studioCodeFormat === 'tsx';
     const studioCanUse = canUseComponent(studioCompId);
@@ -2861,18 +3076,18 @@
     const studioDlBtn = document.getElementById('studioDownloadBtn');
     setLockedButtonLabel(
       studioDlBtn,
-      isFramerFormat ? 'Download .framer.tsx' : isTsxFormat ? 'Download .tsx' : 'Download .html',
+      isFramerFormat ? 'Download .framer.tsx' : (isTsxFormat || isCliFormat) ? 'Download .tsx' : 'Download .html',
       studioCanUse,
-      isFramerFormat ? 'Download Framer Code Component (.framer.tsx)' : isTsxFormat ? 'Download TypeScript + React (.tsx)' : 'Download standalone .html',
+      isFramerFormat ? 'Download Framer Code Component (.framer.tsx)' : (isTsxFormat || isCliFormat) ? 'Download TypeScript + React (.tsx)' : 'Download standalone .html',
       studioLockHint
     );
 
     const studioCopyBtn = document.getElementById('studioCopyBtn');
     setLockedButtonLabel(
       studioCopyBtn,
-      isFramerFormat ? 'Copy Framer' : isTsxFormat ? 'Copy TSX' : 'Copy HTML',
+      isCliFormat ? 'Copy CLI' : isFramerFormat ? 'Copy Framer' : isTsxFormat ? 'Copy TSX' : 'Copy HTML',
       studioCanUse,
-      isFramerFormat ? 'Copy customized Framer Code Component (.tsx)' : isTsxFormat ? 'Copy customized React TypeScript (.tsx)' : 'Copy customized HTML',
+      isCliFormat ? `Copy ${studioCliPm} CLI install command` : isFramerFormat ? 'Copy customized Framer Code Component (.tsx)' : isTsxFormat ? 'Copy customized React TypeScript (.tsx)' : 'Copy customized HTML',
       studioLockHint
     );
 
@@ -3076,6 +3291,16 @@
           'Framer',
           canUseComponent(cid),
           'Copy Framer Code Component (.tsx)',
+          cardLockTip
+        );
+      });
+      document.querySelectorAll('.btn-open-cli').forEach(btn => {
+        const cid = btn.closest('.ok-card')?.dataset.id || null;
+        setLockedButtonLabel(
+          btn,
+          'CLI',
+          canUseComponent(cid),
+          'Install via CLI (pnpm, npm, yarn, bun)',
           cardLockTip
         );
       });
@@ -3759,7 +3984,7 @@
   }
 
   async function exportComponentHtml(comp, format = studioCodeFormat) {
-    const fmt = format === 'framer' ? 'framer' : format === 'tsx' ? 'tsx' : 'html';
+    const fmt = format === 'framer' ? 'framer' : (format === 'tsx' || format === 'cli') ? 'tsx' : 'html';
     const liveComp = (comp && compMap.get(comp.id)) || comp;
     if (!liveComp || !canUseComponent(liveComp.id)) {
       promptAccessForComponent(liveComp?.id, () => exportComponentHtml(liveComp, fmt));
@@ -3822,6 +4047,33 @@
   }
 
   async function copyComponentHtml(comp, format = studioCodeFormat) {
+    if (format === 'cli') {
+      const liveComp = (comp && compMap.get(comp.id)) || comp;
+      if (!liveComp || !canUseComponent(liveComp.id)) {
+        promptAccessForComponent(liveComp?.id, () => copyComponentHtml(liveComp, 'cli'));
+        return;
+      }
+      try {
+        const data = (studioCliData && studioCliData.id === liveComp.id)
+          ? studioCliData
+          : await fetchCliInstall(liveComp);
+        if (data.locked) {
+          if (!data.dailyLimitReached) {
+            accessState.unlocked = false;
+            syncAccessUI();
+          }
+          promptAccessForComponent(liveComp.id, () => copyComponentHtml(liveComp, 'cli'));
+          return;
+        }
+        studioCliData = data;
+        renderStudioCliView(data);
+        const cmd = data.commands?.[studioCliPm] || data.commands?.pnpm || '';
+        await copyTextSafe(cmd, `Copied ${studioCliPm} CLI command for ${liveComp.name}`);
+      } catch (_) {
+        showToast('Unable to copy CLI install command');
+      }
+      return;
+    }
     const fmt = format === 'framer' ? 'framer' : format === 'tsx' ? 'tsx' : 'html';
     const liveComp = (comp && compMap.get(comp.id)) || comp;
     if (!liveComp || !canUseComponent(liveComp.id)) {

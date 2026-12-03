@@ -32,6 +32,14 @@ const razorpayDefault = require('./backend/razorpay');
 const { sendLicenseReceiptEmail } = require('./backend/email');
 const { loadCatalog, compileComponentHtml, makeCompressedAsset } = require('./backend/compiler');
 const { convertHtmlToReactTsx, convertHtmlToFramerTsx } = require('./backend/reactConverter');
+const {
+  getComponentCliSlug,
+  buildCliCommands,
+  buildUsageSnippet,
+  buildShadcnRegistryItem,
+  createCliTokenStore,
+  buildSlugIndex
+} = require('./backend/cliRegistry');
 const { buildFigmaBundle } = require('./backend/figmaExporter');
 const { handleMcpJsonRpc } = require('./backend/remoteMcp');
 const { renderAnalyticsDashboardHtml } = require('./backend/analyticsDashboard');
@@ -228,6 +236,8 @@ function createAppServer(configOverrides = {}, deps = {}) {
   const rateLimiter = new RateLimiter();
   const previewStore = createPreviewStore();
   const canvasPreviewStore = createPreviewStore(60, 10 * 60_000);
+  const cliTokenStore = createCliTokenStore();
+  const cliSlugIndex = buildSlugIndex(catalog);
   const staticAssetCache = new Map();
   let mcpInfoCache = null;
   const startedAt = Date.now();
@@ -1226,6 +1236,84 @@ function createAppServer(configOverrides = {}, deps = {}) {
       }
       const filename = `${comp.section}-${comp.name.replace(/\s+/g, '-')}-custom.html`;
       return sendJson(req, res, config, 200, { format: 'html', code: html, html, filename, dailyUsage }, { 'Cache-Control': 'no-store' });
+    }
+
+    // 10b. Licensed or Signed-In (3/day free) CLI Registry Install Command Generator (POST /api/cli/install)
+    if (safeUrl === '/api/cli/install' && req.method === 'POST') {
+      const license = verifyLicenseFromRequest(req, db);
+      const sessionUser = license ? null : verifySessionFromRequest(req, db);
+      if (!license && !sessionUser) {
+        return sendJson(req, res, config, 402, {
+          error: `Create a free account (or sign in) for any 3 free components/day, or get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited CLI access.`,
+          authSuggested: true,
+          dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
+          priceCents: config.licensePriceCents,
+          price: config.licensePriceDisplay
+        });
+      }
+      if (!enforceRateLimit(req, res, 'cli-install', 120, 60_000)) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, 8 * 1024 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+
+      const lookupKey = String(body.id || body.slug || '').trim();
+      const comp = catalog.byId.get(lookupKey) || cliSlugIndex.get(lookupKey);
+      if (!comp) {
+        return sendJson(req, res, config, 404, { error: 'Component not found' });
+      }
+
+      let dailyUsage = null;
+      if (!license && sessionUser) {
+        const authCheck = authorizeSignedInComponentUsage(sessionUser, comp.id, 'CLI installation');
+        if (!authCheck.allowed) {
+          return sendJson(req, res, config, authCheck.status, authCheck.body, { 'Cache-Control': 'no-store' });
+        }
+        dailyUsage = authCheck.dailyUsage;
+      }
+
+      const customParams = body.controlParameterSet || null;
+      const html = compileComponentHtml(comp, customParams, { forIframe: false });
+      const reactOut = convertHtmlToReactTsx(html, { section: comp.section, name: comp.name, id: comp.id });
+      const slug = getComponentCliSlug(comp);
+      const targetPath = `components/framevault/${reactOut.filename}`;
+      const token = cliTokenStore.create({
+        compId: comp.id,
+        slug,
+        controlParameterSet: customParams,
+        ownerTag: license ? license.licenseKey : `free-daily:${sessionUser.id}`
+      });
+
+      const publicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/+$/, '');
+      const registryUrl = `${publicBase}/r/${encodeURIComponent(token)}/${encodeURIComponent(slug)}.json`;
+      const commands = buildCliCommands(registryUrl);
+      const usageSnippet = buildUsageSnippet(reactOut.componentName, targetPath);
+
+      db.logExport(license ? license.licenseKey : `free-daily:${sessionUser.id}`, `${comp.id}:cli`);
+
+      return sendJson(
+        req,
+        res,
+        config,
+        200,
+        {
+          id: comp.id,
+          slug,
+          componentName: reactOut.componentName,
+          filename: reactOut.filename,
+          targetPath,
+          registryUrl,
+          commands,
+          usageSnippet,
+          customized: Boolean(customParams),
+          expiresInHours: 24,
+          dailyUsage
+        },
+        { 'Cache-Control': 'no-store' }
+      );
     }
 
     // 11. Licensed or Signed-In (3/day free) Standalone .HTML / React .TSX Export (POST /api/export-html or /api/export-code)
@@ -2380,6 +2468,115 @@ ${nodesHtml}
       if (safeUrl.startsWith('/api/')) {
         await handleApi(req, res, safeUrl, fullUrl);
         return;
+      }
+
+      // Shadcn-compatible CLI Component Registry (/r/index.json, /r/:token/:slug.json, /r/:slug.json)
+      if (safeUrl.startsWith('/r/')) {
+        const registryCorsHeaders = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+        };
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, applySecurityHeaders(req, res, config, registryCorsHeaders));
+          return res.end();
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.writeHead(405, applySecurityHeaders(req, res, config, { Allow: 'GET, HEAD, OPTIONS', ...registryCorsHeaders }));
+          return res.end('Method Not Allowed');
+        }
+
+        const publicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/+$/, '');
+        if (safeUrl === '/r/index.json' || safeUrl === '/r/registry.json') {
+          const items = catalog.components.map(comp => ({
+            name: getComponentCliSlug(comp),
+            type: 'registry:component',
+            title: comp.displayTitle || comp.rawTitle || comp.name,
+            description: `FrameVault ${comp.engine || 'WEBGL 3D'} component from the ${comp.section} collection.`,
+            meta: {
+              id: comp.id,
+              section: comp.section,
+              engine: comp.engine || 'WEBGL 3D'
+            }
+          }));
+          return sendJson(
+            req,
+            res,
+            config,
+            200,
+            {
+              $schema: 'https://ui.shadcn.com/schema/registry.json',
+              name: 'framevault',
+              homepage: publicBase,
+              items
+            },
+            { ...registryCorsHeaders, 'Cache-Control': 'public, max-age=300' }
+          );
+        }
+
+        const parts = safeUrl.slice('/r/'.length).split('/').filter(Boolean);
+        let comp = null;
+        let customParams = null;
+
+        if (parts.length === 2 && parts[1].endsWith('.json')) {
+          const [token, rawSlugFile] = parts;
+          const slug = rawSlugFile.slice(0, -'.json'.length);
+          const entry = cliTokenStore.get(token);
+          if (!entry || (entry.slug !== slug && entry.compId !== slug)) {
+            return sendJson(
+              req,
+              res,
+              config,
+              401,
+              { error: 'CLI install link expired or invalid. Generate a fresh CLI command from FrameVault Studio.' },
+              { ...registryCorsHeaders, 'Cache-Control': 'no-store' }
+            );
+          }
+          comp = catalog.byId.get(entry.compId) || cliSlugIndex.get(slug);
+          customParams = entry.controlParameterSet || null;
+        } else if (parts.length === 1 && parts[0].endsWith('.json')) {
+          const slug = parts[0].slice(0, -'.json'.length);
+          let license = verifyLicenseFromRequest(req, db);
+          if (!license) {
+            const authHeader = String(req.headers.authorization || '').trim();
+            const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+            const rawKey = (bearerMatch ? bearerMatch[1] : fullUrl.searchParams.get('key') || '').trim();
+            if (rawKey) {
+              license = db.findActiveLicenseByKey(rawKey) || db.findActiveLicenseByKey(rawKey.toUpperCase());
+            }
+          }
+          if (!license) {
+            return sendJson(
+              req,
+              res,
+              config,
+              401,
+              {
+                error: `FrameVault CLI registry requires a valid install token or Complete License key (${config.licensePriceDisplay}). Open any component in FrameVault Studio -> CLI to copy an install command.`
+              },
+              { ...registryCorsHeaders, 'Cache-Control': 'no-store' }
+            );
+          }
+          comp = cliSlugIndex.get(slug) || catalog.byId.get(slug);
+        } else {
+          return sendJson(req, res, config, 404, { error: 'Registry item not found' }, registryCorsHeaders);
+        }
+
+        if (!comp) {
+          return sendJson(req, res, config, 404, { error: 'Component not found in registry' }, registryCorsHeaders);
+        }
+
+        const html = compileComponentHtml(comp, customParams, { forIframe: false });
+        const reactOut = convertHtmlToReactTsx(html, { section: comp.section, name: comp.name, id: comp.id });
+        const registryItem = buildShadcnRegistryItem(comp, reactOut);
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          registryItem,
+          { ...registryCorsHeaders, 'Cache-Control': 'private, no-store' }
+        );
       }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') {

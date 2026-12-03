@@ -1545,3 +1545,93 @@ test('Signed-in free users get 3 distinct components per day (HTML, TSX, Figma) 
     await srv.close();
   }
 });
+
+test('CLI Registry (/api/cli/install & /r/*) supports pnpm, npm, yarn, bun with shadcn registry-item schema and paywall protection', async () => {
+  const srv = await startTestServer({
+    nodeEnv: 'development',
+    demoCheckoutEnabled: true,
+    stripeSecretKey: '',
+    razorpayKeyId: '',
+    razorpayKeySecret: ''
+  });
+  try {
+    // 1. /r/index.json exposes metadata only (no htmlSource leak)
+    const indexRes = await request(srv.baseUrl, '/r/index.json');
+    assert.equal(indexRes.status, 200);
+    assert.equal(indexRes.json.$schema, 'https://ui.shadcn.com/schema/registry.json');
+    assert.ok(Array.isArray(indexRes.json.items) && indexRes.json.items.length > 0);
+    assert.equal(indexRes.text.includes('htmlSource'), false);
+
+    const firstItem = indexRes.json.items[0];
+    const compId = firstItem.meta.id;
+    const slug = firstItem.name;
+
+    // 2. Unauthenticated POST /api/cli/install and GET /r/:slug.json are rejected
+    const unauthInstall = await request(srv.baseUrl, '/api/cli/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: compId })
+    });
+    assert.equal(unauthInstall.status, 402);
+
+    const unauthDirect = await request(srv.baseUrl, `/r/${slug}.json`);
+    assert.equal(unauthDirect.status, 401);
+
+    // 3. Sign up and purchase Complete License
+    const signup = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'cli-tester@example.com', password: 'password123', name: 'CLI Tester' })
+    });
+    assert.equal(signup.status, 201);
+    const sessionCookie = extractCookie(signup.headers['set-cookie'], 'ok_session');
+
+    // Free signed-in user can generate CLI commands (counts toward 3/day)
+    const freeInstall = await request(srv.baseUrl, '/api/cli/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ id: compId })
+    });
+    assert.equal(freeInstall.status, 200);
+    assert.equal(freeInstall.json.slug, slug);
+    assert.ok(freeInstall.json.commands.pnpm.startsWith('pnpm dlx shadcn@latest add '));
+    assert.ok(freeInstall.json.commands.npm.startsWith('npx shadcn@latest add '));
+    assert.ok(freeInstall.json.commands.yarn.startsWith('yarn dlx shadcn@latest add '));
+    assert.ok(freeInstall.json.commands.bun.startsWith('bunx --bun shadcn@latest add '));
+    assert.equal(freeInstall.json.dailyUsage.used, 1);
+
+    // 4. Fetching the generated token URL returns a valid shadcn registry-item with React TSX content
+    const registryPath = new URL(freeInstall.json.registryUrl).pathname;
+    const itemRes = await request(srv.baseUrl, registryPath);
+    assert.equal(itemRes.status, 200);
+    assert.equal(itemRes.json.$schema, 'https://ui.shadcn.com/schema/registry-item.json');
+    assert.equal(itemRes.json.name, slug);
+    assert.equal(itemRes.json.type, 'registry:component');
+    assert.ok(Array.isArray(itemRes.json.files) && itemRes.json.files.length === 1);
+    assert.ok(itemRes.json.files[0].target.startsWith('components/framevault/'));
+    assert.ok(itemRes.json.files[0].content.includes('export function'));
+
+    // 5. Direct /r/:slug.json works with Bearer license key after checkout
+    const payRes = await request(srv.baseUrl, '/api/checkout/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({
+        cardholder: 'CLI Tester',
+        cardNumber: '4242 4242 4242 4242',
+        expiry: '12 / 28',
+        cvc: '424'
+      })
+    });
+    assert.equal(payRes.status, 200);
+    const licenseKey = payRes.json.licenseKey;
+
+    const bearerItem = await request(srv.baseUrl, `/r/${slug}.json`, {
+      headers: { Authorization: `Bearer ${licenseKey}` }
+    });
+    assert.equal(bearerItem.status, 200);
+    assert.equal(bearerItem.json.name, slug);
+    assert.ok(bearerItem.json.files[0].content.includes('export function'));
+  } finally {
+    await srv.close();
+  }
+});
