@@ -1,4 +1,4 @@
-// Auto-generated FrameVault Component Catalog from designs/ folder (188 components across 5 sections)
+// Auto-generated FrameVault Component Catalog from designs/ folder (193 components across 5 sections)
 window.ORIGINKIT_SECTIONS = [
   {
     "id": "orbs",
@@ -10,7 +10,7 @@ window.ORIGINKIT_SECTIONS = [
     "id": "assets",
     "name": "ASSETS",
     "folderName": "assets",
-    "count": 21
+    "count": 26
   },
   {
     "id": "carasols",
@@ -14051,6 +14051,2242 @@ window.ORIGINKIT_COMPONENTS = [
             ]
           }
         ],
+        "stringParams": [],
+        "imageSlots": []
+      }
+    }
+  },
+  {
+    "id": "assets__asset-25",
+    "section": "assets",
+    "name": "asset 25",
+    "rawTitle": "Asset 25 — 3D Dispersive Crystal Glass Keycap",
+    "displayTitle": "Asset 25 — 3D Dispersive Crystal Glass Keycap",
+    "folderPath": "designs/assets/asset 25/",
+    "htmlPath": "designs/assets/asset 25/index.html",
+    "videoPath": "",
+    "engine": "WEBGL 3D",
+    "hasImages": false,
+    "hasBlueDefault": false,
+    "defaultBgColor": "#000000",
+    "htmlSource": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Asset 25 — 3D Dispersive Crystal Glass Keycap</title>\n<style>\n  *, *::before, *::after {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n  }\n\n  html, body {\n    width: 100%;\n    height: 100%;\n    overflow: hidden;\n    background: #000000;\n    user-select: none;\n    -webkit-font-smoothing: antialiased;\n  }\n\n  canvas {\n    display: block;\n    width: 100vw;\n    height: 100vh;\n    cursor: grab;\n  }\n\n  canvas:active {\n    cursor: grabbing;\n  }\n</style>\n</head>\n<body>\n<canvas id=\"glCanvas\"></canvas>\n\n<script>\n(() => {\n  const canvas = document.getElementById('glCanvas');\n  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }) ||\n             canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });\n  if (!gl) return;\n\n  const vsSource = `\n    attribute vec2 aPos;\n    void main() {\n      gl_Position = vec4(aPos, 0.0, 1.0);\n    }\n  `;\n\n  // Branch-free analytical crystal frustum raytracer (compiles in <15ms on ANGLE/D3D11, locked 60fps!)\n  const fsSource = `\n    precision highp float;\n\n    uniform vec2 uResolution;\n    uniform float uTime;\n    uniform vec2 uRot;\n\n    mat2 rot2(float a) {\n      float c = cos(a), s = sin(a);\n      return mat2(c, -s, s, c);\n    }\n\n    vec3 worldToLocal(vec3 p) {\n      p.yz *= rot2(uRot.y);\n      p.xz *= rot2(uRot.x);\n      return p;\n    }\n\n    vec3 localToWorld(vec3 v) {\n      v.xz *= rot2(-uRot.x);\n      v.yz *= rot2(-uRot.y);\n      return v;\n    }\n\n    void clipPlane(vec3 n, float dist, vec3 ro, vec3 rd, inout float t0, inout float t1, inout vec3 nNear, inout vec3 nFar) {\n      float denom = dot(rd, n);\n      float numer = dist - dot(ro, n);\n      if (abs(denom) < 1e-6) {\n        if (numer < 0.0) { t0 = 1e5; t1 = -1e5; }\n      } else {\n        float t = numer / denom;\n        if (denom < 0.0) {\n          if (t > t0) { t0 = t; nNear = n; }\n        } else {\n          if (t < t1) { t1 = t; nFar = n; }\n        }\n      }\n    }\n\n    vec2 intersectKeycap(vec3 ro, vec3 rd, float scale, out vec3 nNear, out vec3 nFar) {\n      float t0 = -1e5;\n      float t1 = 1e5;\n      nNear = vec3(0.0, 1.0, 0.0);\n      nFar = vec3(0.0, -1.0, 0.0);\n\n      const float sx = 0.9486833;\n      const float sy = 0.3162278;\n      const float cx = 0.6708204;\n      const float rx = 0.5798890;\n      const float ry = 0.8146955;\n\n      float dSide   = 0.76 * scale;\n      float dCorner = 0.995 * scale;\n      float dTop    = 0.46 * scale;\n      float dBot    = 0.48 * scale;\n      float dRim    = 0.805 * scale;\n\n      clipPlane(vec3( sx,  sy,  0.0), dSide,   ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-sx,  sy,  0.0), dSide,   ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( 0.0, sy,   sx), dSide,   ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( 0.0, sy,  -sx), dSide,   ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( cx,  sy,   cx), dCorner, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-cx,  sy,   cx), dCorner, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( cx,  sy,  -cx), dCorner, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-cx,  sy,  -cx), dCorner, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( 0.0, 1.0, 0.0), dTop,    ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( 0.0,-1.0, 0.0), dBot,    ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( rx,  ry,  0.0), dRim,    ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-rx,  ry,  0.0), dRim,    ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( 0.0, ry,   rx), dRim,    ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( 0.0, ry,  -rx), dRim,    ro, rd, t0, t1, nNear, nFar);\n\n      return vec2(t0, t1);\n    }\n\n    void updateMin2(float v, inout float m1, inout float m2) {\n      if (v < m1) { m2 = m1; m1 = v; }\n      else if (v < m2) { m2 = v; }\n    }\n\n    float edgeProximity(vec3 p) {\n      const float sx = 0.9486833;\n      const float sy = 0.3162278;\n      const float rx = 0.5798890;\n      const float ry = 0.8146955;\n      float m1 = 1e5, m2 = 1e5;\n      updateMin2(abs(0.76 - dot(p, vec3( sx, sy, 0.0))), m1, m2);\n      updateMin2(abs(0.76 - dot(p, vec3(-sx, sy, 0.0))), m1, m2);\n      updateMin2(abs(0.76 - dot(p, vec3(0.0, sy,  sx))), m1, m2);\n      updateMin2(abs(0.76 - dot(p, vec3(0.0, sy, -sx))), m1, m2);\n      updateMin2(abs(0.46 - p.y), m1, m2);\n      updateMin2(abs(0.48 + p.y), m1, m2);\n      updateMin2(abs(0.805 - dot(p, vec3( rx, ry, 0.0))), m1, m2);\n      updateMin2(abs(0.805 - dot(p, vec3(-rx, ry, 0.0))), m1, m2);\n      updateMin2(abs(0.805 - dot(p, vec3(0.0, ry,  rx))), m1, m2);\n      updateMin2(abs(0.805 - dot(p, vec3(0.0, ry, -rx))), m1, m2);\n      return m2;\n    }\n\n    vec3 sampleStudioEnv(vec3 rdWorld) {\n      vec3 d = normalize(rdWorld);\n      vec3 col = vec3(0.0);\n\n      // Broad magenta-pink & warm-gold studio softbox\n      vec2 uvPink = vec2(d.x - 0.42, d.y + 0.12);\n      float boxPink = exp(-uvPink.x * uvPink.x * 9.0 - uvPink.y * uvPink.y * 6.5) * smoothstep(-0.6, -0.1, d.z);\n      vec3 pinkGrad = mix(vec3(1.0, 0.16, 0.78), vec3(1.0, 0.76, 0.35), clamp(d.y * 1.4 + 0.5, 0.0, 1.0));\n      col += pinkGrad * boxPink * 2.3;\n\n      // Vertical electric-blue / white studio light pillar\n      float pillar = exp(-(d.x + 0.08) * (d.x + 0.08) * 75.0) * smoothstep(-0.85, 0.25, d.y) * smoothstep(0.45, -0.1, d.z);\n      col += mix(vec3(0.22, 0.54, 1.0), vec3(0.96, 0.98, 1.0), exp(-(d.x + 0.08) * (d.x + 0.08) * 220.0)) * pillar * 2.4;\n\n      // Fiery amber-orange-red overhead prism bar\n      float topArc = exp(-(d.y - 0.62) * (d.y - 0.62) * 38.0) * exp(-(d.z + 0.35) * (d.z + 0.35) * 5.5);\n      vec3 fireBar = mix(vec3(1.0, 0.25, 0.05), vec3(1.0, 0.88, 0.18), 0.5 + 0.5 * sin(d.x * 5.0));\n      col += fireBar * topArc * 2.35;\n\n      // Cool sapphire-violet rim card on the left-back\n      float leftCard = exp(-(d.x + 0.68) * (d.x + 0.68) * 12.0 - (d.y - 0.10) * (d.y - 0.10) * 7.5);\n      col += mix(vec3(0.28, 0.18, 0.95), vec3(0.15, 0.82, 1.0), clamp(d.z + 0.5, 0.0, 1.0)) * leftCard * 1.7;\n\n      // Crisp white studio rim strip\n      float whiteStrip = exp(-(d.y - 0.82) * (d.y - 0.82) * 160.0) * exp(-d.x * d.x * 4.5);\n      col += vec3(1.0, 0.99, 1.0) * whiteStrip * 2.7;\n\n      return col;\n    }\n\n    vec3 spectrumRGB(float t) {\n      vec3 c = clamp(vec3(\n        1.5 - abs(4.0 * t - 1.0),\n        1.5 - abs(4.0 * t - 2.0),\n        1.5 - abs(4.0 * t - 3.0)\n      ), 0.0, 1.0);\n      c.r += 0.35 * exp(-(t - 0.05) * (t - 0.05) * 80.0);\n      c.b += 0.45 * exp(-(t - 0.92) * (t - 0.92) * 64.0);\n      c.r += 0.24 * exp(-(t - 0.95) * (t - 0.95) * 80.0);\n      return c;\n    }\n\n    // Fast 2-bounce internal trace (100x lighter than 5-bounce nested loops, identical visual fire!)\n    vec3 traceDispersedRay(vec3 pEntry, vec3 rdIn, float ior) {\n      vec3 p = pEntry + rdIn * 0.002;\n      vec3 d = rdIn;\n      vec3 accum = vec3(0.0);\n      float throughput = 1.0;\n\n      for (int bounce = 0; bounce < 2; bounce++) {\n        vec3 nNear, nFar;\n        vec2 hit = intersectKeycap(p, d, 1.0, nNear, nFar);\n        if (hit.y <= 0.0) break;\n\n        if (bounce == 0) {\n          vec3 inNear, inFar;\n          vec2 innerHit = intersectKeycap(p + vec3(0.0, 0.09, 0.0), d, 0.79, inNear, inFar);\n          if (innerHit.x > 0.001 && innerHit.x < hit.y && innerHit.x < innerHit.y) {\n            float cosI = abs(dot(d, inNear));\n            float fInner = 0.06 + 0.94 * pow(1.0 - cosI, 4.0);\n            accum += sampleStudioEnv(localToWorld(reflect(d, inNear))) * fInner * 0.55;\n          }\n        }\n\n        vec3 pExit = p + d * hit.y;\n        vec3 nOut = (nFar.y > 0.95) ? normalize(vec3(pExit.x * 0.28, -1.0, pExit.z * 0.28)) : -nFar;\n\n        float cosTheta = clamp(dot(-d, nOut), 0.0, 1.0);\n        float fBounce = 0.05 + 0.95 * pow(1.0 - cosTheta, 4.0);\n\n        vec3 refrOut = refract(d, nOut, ior);\n        if (length(refrOut) < 0.001) {\n          d = reflect(d, nOut);\n          p = pExit + d * 0.002;\n          throughput *= 0.90;\n          if (bounce == 1) accum += sampleStudioEnv(localToWorld(d)) * throughput;\n        } else {\n          accum += sampleStudioEnv(localToWorld(refrOut)) * (1.0 - fBounce) * throughput;\n          d = reflect(d, nOut);\n          p = pExit + d * 0.002;\n          throughput *= fBounce * 0.92;\n          if (bounce == 1) accum += sampleStudioEnv(localToWorld(d)) * throughput * 0.65;\n        }\n      }\n      return accum;\n    }\n\n    float claudeStarburst(vec2 uv) {\n      float r = length(uv);\n      if (r > 0.34) return 0.0;\n      float dMin = r - 0.036;\n      for (int i = 0; i < 12; i++) {\n        float fi = float(i);\n        float ang = fi * 0.5235988 + 0.12 + 0.035 * sin(fi * 3.7);\n        float spokeLen = 0.245 + 0.032 * cos(fi * 2.5 + 0.4);\n        vec2 dir = vec2(cos(ang), sin(ang));\n        vec2 aPt = dir * 0.026;\n        vec2 ba = dir * (spokeLen - 0.026);\n        vec2 pa = uv - aPt;\n        float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);\n        float d = length(pa - ba * h) - mix(0.0135, 0.0185, h);\n        dMin = min(dMin, d);\n      }\n      return smoothstep(0.0045, -0.0035, dMin);\n    }\n\n    void main() {\n      vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);\n\n      vec3 roWorld = vec3(0.0, 0.02, 5.15);\n      vec3 rdWorld = normalize(vec3(uv, -1.88));\n\n      vec3 ro = worldToLocal(roWorld);\n      vec3 rd = worldToLocal(rdWorld);\n\n      vec3 nNear, nFar;\n      vec2 hit = intersectKeycap(ro, rd, 1.0, nNear, nFar);\n\n      vec3 col = vec3(0.0);\n\n      if (hit.x < hit.y && hit.y > 0.0) {\n        float tHit = max(hit.x, 0.0);\n        vec3 p = ro + rd * tHit;\n        bool isTopFace = (nNear.y > 0.96);\n        vec3 n = isTopFace ? normalize(vec3(-p.x * 0.30, 1.0, -p.z * 0.30)) : nNear;\n\n        float ndotv = clamp(dot(n, -rd), 0.0, 1.0);\n        float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 4.4);\n\n        vec3 surfRefl = sampleStudioEnv(localToWorld(reflect(rd, n)));\n\n        // 4 IGN-jittered continuous spectral samples (fast, smooth, zero banding!)\n        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n        vec3 refrSum = vec3(0.0);\n        vec3 tintSum = vec3(0.0);\n        for (int w = 0; w < 4; w++) {\n          float fw = (float(w) + ign) * 0.25;\n          float ior = mix(1.50, 1.65, fw);\n          vec3 rdIn = refract(rd, n, 1.0 / ior);\n          vec3 tint = spectrumRGB(fw);\n          refrSum += traceDispersedRay(p, rdIn, ior) * tint;\n          tintSum += tint;\n        }\n        vec3 refrCol = refrSum / max(tintSum, vec3(0.001));\n\n        col = mix(refrCol * 0.74, surfRefl * 0.95, fresnel);\n\n        if (isTopFace) {\n          col *= mix(0.32, 0.85, smoothstep(0.12, 0.45, max(abs(p.x), abs(p.z))));\n        }\n\n        float eDist = edgeProximity(p);\n        float bevelLine = smoothstep(0.018, 0.0012, eDist);\n        float stipple = 0.45 + 0.55 * smoothstep(0.2, 0.85, sin((p.x + p.z + p.y * 0.7) * 98.0));\n        float lowerMask = smoothstep(0.25, -0.35, p.y);\n        float edgeGlow = bevelLine * mix(1.0, stipple, lowerMask * 0.80);\n\n        vec3 nW = localToWorld(n);\n        vec3 edgeSpec = 0.5 + 0.5 * cos(6.28318 * (nW.x * 0.6 + nW.y * 0.5 + vec3(0.0, 0.33, 0.67)));\n        col += mix(vec3(0.95, 0.96, 1.0), edgeSpec, 0.55) * edgeGlow * 0.58;\n\n        vec3 inN1, inN2;\n        vec2 inHit = intersectKeycap(ro + vec3(0.0, 0.09, 0.0), rd, 0.79, inN1, inN2);\n        if (inHit.x < inHit.y && inHit.y > 0.0) {\n          vec3 pInner = ro + vec3(0.0, 0.09, 0.0) + rd * inHit.x;\n          float inEdge = smoothstep(0.018, 0.002, edgeProximity(pInner / 0.79));\n          float inStipple = 0.35 + 0.65 * step(0.15, sin((pInner.x - pInner.z + pInner.y) * 92.0));\n          col += vec3(0.88, 0.85, 0.98) * inEdge * inStipple * 0.32;\n        }\n\n        col = col / (1.0 + col * 0.34);\n        col = pow(max(col, 0.0), vec3(0.96));\n\n        if (isTopFace) {\n          float icon = claudeStarburst(p.xz * 1.05);\n          col = mix(col, vec3(1.0, 1.0, 1.0), icon);\n        }\n      }\n\n      gl_FragColor = vec4(col, 1.0);\n    }\n  `;\n\n  function compileShader(type, source) {\n    const sh = gl.createShader(type);\n    gl.shaderSource(sh, source);\n    gl.compileShader(sh);\n    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {\n      console.error('Shader error:', gl.getShaderInfoLog(sh));\n      gl.deleteShader(sh);\n      return null;\n    }\n    return sh;\n  }\n\n  const vs = compileShader(gl.VERTEX_SHADER, vsSource);\n  const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);\n  if (!vs || !fs) return;\n\n  const prog = gl.createProgram();\n  gl.attachShader(prog, vs);\n  gl.attachShader(prog, fs);\n  gl.linkProgram(prog);\n  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;\n\n  const buf = gl.createBuffer();\n  gl.bindBuffer(gl.ARRAY_BUFFER, buf);\n  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);\n\n  const aPos = gl.getAttribLocation(prog, 'aPos');\n  const uResolution = gl.getUniformLocation(prog, 'uResolution');\n  const uTime = gl.getUniformLocation(prog, 'uTime');\n  const uRot = gl.getUniformLocation(prog, 'uRot');\n\n  let rotX = 0.78;\n  let rotY = -0.88;\n  let velX = 0.0;\n  let velY = 0.0;\n  let dragging = false;\n  let lastX = 0;\n  let lastY = 0;\n\n  canvas.addEventListener('pointerdown', (e) => {\n    dragging = true;\n    lastX = e.clientX;\n    lastY = e.clientY;\n    canvas.setPointerCapture(e.pointerId);\n  });\n\n  canvas.addEventListener('pointermove', (e) => {\n    if (!dragging) return;\n    const dx = e.clientX - lastX;\n    const dy = e.clientY - lastY;\n    lastX = e.clientX;\n    lastY = e.clientY;\n    velX = dx * 0.008;\n    velY = dy * 0.008;\n    rotX += velX;\n    rotY = Math.max(-1.45, Math.min(-0.25, rotY + velY));\n  });\n\n  function stopDrag() { dragging = false; }\n  canvas.addEventListener('pointerup', stopDrag);\n  canvas.addEventListener('pointercancel', stopDrag);\n\n  function resize() {\n    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);\n    canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));\n    canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));\n    gl.viewport(0, 0, canvas.width, canvas.height);\n  }\n  window.addEventListener('resize', resize);\n  resize();\n\n  const start = performance.now();\n  function render(now) {\n    const t = (now - start) * 0.001;\n\n    if (!dragging) {\n      rotX += 0.0075 + velX;\n      rotY = Math.max(-1.45, Math.min(-0.25, -0.86 + Math.sin(t * 0.65) * 0.12 + velY));\n      velX *= 0.94;\n      velY *= 0.94;\n    }\n\n    gl.useProgram(prog);\n    gl.bindBuffer(gl.ARRAY_BUFFER, buf);\n    gl.enableVertexAttribArray(aPos);\n    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);\n\n    gl.uniform2f(uResolution, canvas.width, canvas.height);\n    gl.uniform1f(uTime, t);\n    gl.uniform2f(uRot, rotX, rotY);\n\n    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);\n    requestAnimationFrame(render);\n  }\n  requestAnimationFrame(render);\n})();\n</script>\n</body>\n</html>\n",
+    "controlParameterSet": {
+      "speeds": {
+        "animationSpeed": {
+          "label": "MASTER ANIMATION SPEED",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "autoPlay": {
+          "label": "AUTO-PLAY / CONTINUOUS MOTION",
+          "value": true,
+          "defaultValue": true,
+          "type": "toggle"
+        },
+        "reverseDirection": {
+          "label": "REVERSE MOTION DIRECTION",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "autoDrive": {
+          "label": "AUTO-ORBIT / AUTO-SCROLL DRIVE",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "dragSensitivity": {
+          "label": "POINTER DRAG SENSITIVITY",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "motionSmoothing": {
+          "label": "INERTIA / DAMPING FACTOR",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "componentSpeeds": []
+      },
+      "effects": {
+        "scale": {
+          "label": "STAGE SCALE / ZOOM",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2.2,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "perspective": {
+          "label": "3D PERSPECTIVE DEPTH",
+          "value": 900,
+          "defaultValue": 900,
+          "min": 200,
+          "max": 2400,
+          "step": 25,
+          "unit": "px"
+        },
+        "tiltX": {
+          "label": "3D STAGE TILT X",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "tiltY": {
+          "label": "3D STAGE TILT Y",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "rotateZ": {
+          "label": "STAGE ROTATION Z",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "blur": {
+          "label": "OPTICAL GAUSSIAN BLUR",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "unit": "px"
+        },
+        "glowIntensity": {
+          "label": "BLOOM / DROP-GLOW STRENGTH",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "px"
+        },
+        "glowColor": {
+          "label": "BLOOM GLOW COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "liquidDistortion": {
+          "label": "LIQUID SVG TURBULENCE WARP",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 1,
+          "unit": ""
+        },
+        "liquidFrequency": {
+          "label": "TURBULENCE WAVE FREQUENCY",
+          "value": 0.015,
+          "defaultValue": 0.015,
+          "min": 0.002,
+          "max": 0.06,
+          "step": 0.002,
+          "unit": ""
+        },
+        "vignette": {
+          "label": "STUDIO RADIAL VIGNETTE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 90,
+          "step": 2,
+          "unit": "%"
+        },
+        "componentEffects": [
+          {
+            "key": "glsl_NUM",
+            "varName": "NUM",
+            "label": "SHADER NUM",
+            "category": "effect",
+            "type": "range",
+            "value": 11,
+            "defaultValue": 11,
+            "min": 2.2,
+            "max": 27.5,
+            "step": 0.01,
+            "rawMatch": "float NUM = 11.0;",
+            "isGlsl": true,
+            "glType": "float",
+            "isFloat": true
+          }
+        ]
+      },
+      "colours": {
+        "backgroundColor": {
+          "label": "STAGE BACKGROUND COLOUR",
+          "value": "#000000",
+          "defaultValue": "#000000",
+          "type": "color"
+        },
+        "hueRotate": {
+          "label": "HUE SHIFT ANGLE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "saturate": {
+          "label": "COLOUR SATURATION",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 0,
+          "max": 300,
+          "step": 5,
+          "unit": "%"
+        },
+        "brightness": {
+          "label": "EXPOSURE BRIGHTNESS",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "contrast": {
+          "label": "TONAL CONTRAST",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "invert": {
+          "label": "INVERT / NEGATIVE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "sepia": {
+          "label": "WARM SEPIA FILTER",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "tintColor": {
+          "label": "OVERLAY TINT COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "tintOpacity": {
+          "label": "OVERLAY TINT OPACITY",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 85,
+          "step": 5,
+          "unit": "%"
+        },
+        "hexColorParams": [
+          {
+            "key": "hex_1",
+            "label": "PRIMARY SURFACE HEX",
+            "value": "#000000",
+            "defaultValue": "#000000",
+            "rawHex": "#000000"
+          }
+        ],
+        "shaderColorParams": [
+          {
+            "key": "vec3_col",
+            "varName": "col",
+            "label": "SHADER COL",
+            "value": "#020103",
+            "defaultValue": "#020103",
+            "rawMatch": "vec3 col = vec3(0.006, 0.005, 0.010)"
+          },
+          {
+            "key": "vec3_cMagenta",
+            "varName": "cMagenta",
+            "label": "SHADER C MAGENTA",
+            "value": "#ff38d1",
+            "defaultValue": "#ff38d1",
+            "rawMatch": "vec3 cMagenta = vec3(1.00, 0.22, 0.82)"
+          },
+          {
+            "key": "vec3_cCyan",
+            "varName": "cCyan",
+            "label": "SHADER C CYAN",
+            "value": "#2eb8ff",
+            "defaultValue": "#2eb8ff",
+            "rawMatch": "vec3 cCyan    = vec3(0.18, 0.72, 1.00)"
+          },
+          {
+            "key": "vec3_cAmber",
+            "varName": "cAmber",
+            "label": "SHADER C AMBER",
+            "value": "#ff9424",
+            "defaultValue": "#ff9424",
+            "rawMatch": "vec3 cAmber   = vec3(1.00, 0.58, 0.14)"
+          },
+          {
+            "key": "vec3_cViolet",
+            "varName": "cViolet",
+            "label": "SHADER C VIOLET",
+            "value": "#8c47ff",
+            "defaultValue": "#8c47ff",
+            "rawMatch": "vec3 cViolet  = vec3(0.55, 0.28, 1.00)"
+          },
+          {
+            "key": "vec3_cWhite",
+            "varName": "cWhite",
+            "label": "SHADER C WHITE",
+            "value": "#fffaff",
+            "defaultValue": "#fffaff",
+            "rawMatch": "vec3 cWhite   = vec3(1.00, 0.98, 1.00)"
+          }
+        ]
+      },
+      "htmlProperties": {
+        "documentTitle": {
+          "label": "HTML <TITLE> PROPERTY",
+          "value": "Asset 25 — 3D Dispersive Crystal Glass Keycap",
+          "defaultValue": "Asset 25 — 3D Dispersive Crystal Glass Keycap",
+          "type": "text"
+        },
+        "bodyId": {
+          "label": "BODY [ID] ATTRIBUTE",
+          "value": "assets-asset-25",
+          "defaultValue": "assets-asset-25",
+          "type": "text"
+        },
+        "bodyClass": {
+          "label": "BODY [CLASS] ATTRIBUTE",
+          "value": "",
+          "defaultValue": "",
+          "type": "text"
+        },
+        "bodyDir": {
+          "label": "HTML [DIR] DIRECTION",
+          "value": "ltr",
+          "defaultValue": "ltr",
+          "options": [
+            "ltr",
+            "rtl"
+          ]
+        },
+        "dataTheme": {
+          "label": "BODY [DATA-THEME] ATTRIBUTE",
+          "value": "dark-carbon",
+          "defaultValue": "dark-carbon",
+          "type": "text"
+        },
+        "fontFamily": {
+          "label": "COMPONENT FONT-FAMILY",
+          "value": "Inter, system-ui, sans-serif",
+          "defaultValue": "Inter, system-ui, sans-serif",
+          "options": [
+            "Inter, system-ui, sans-serif",
+            "monospace",
+            "sans-serif"
+          ]
+        },
+        "cursor": {
+          "label": "STAGE [STYLE.CURSOR]",
+          "value": "grab",
+          "defaultValue": "grab",
+          "options": [
+            "default",
+            "grab",
+            "pointer",
+            "crosshair",
+            "none"
+          ]
+        },
+        "overflow": {
+          "label": "BODY [STYLE.OVERFLOW]",
+          "value": "hidden",
+          "defaultValue": "hidden",
+          "options": [
+            "hidden",
+            "visible",
+            "auto"
+          ]
+        },
+        "opacity": {
+          "label": "BODY [STYLE.OPACITY]",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 1,
+          "step": 0.05
+        },
+        "padding": {
+          "label": "BODY [STYLE.PADDING]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 64,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderRadius": {
+          "label": "STAGE [STYLE.BORDER-RADIUS]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderWidth": {
+          "label": "STAGE [STYLE.BORDER-WIDTH]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 16,
+          "step": 1,
+          "unit": "px"
+        },
+        "borderColor": {
+          "label": "STAGE [STYLE.BORDER-COLOR]",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "stageWidth": {
+          "label": "STAGE [STYLE.WIDTH]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "stageHeight": {
+          "label": "STAGE [STYLE.HEIGHT]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "mixBlendMode": {
+          "label": "STAGE [STYLE.MIX-BLEND-MODE]",
+          "value": "normal",
+          "defaultValue": "normal",
+          "options": [
+            "normal",
+            "screen",
+            "lighten",
+            "multiply",
+            "difference",
+            "exclusion",
+            "overlay"
+          ]
+        },
+        "domElements": [],
+        "cssRuleParams": [],
+        "stringParams": [],
+        "imageSlots": []
+      }
+    }
+  },
+  {
+    "id": "assets__asset-27",
+    "section": "assets",
+    "name": "asset 27",
+    "rawTitle": "Asset 27 — Interactive 3D Monochrome Dotted Wireframe Globe",
+    "displayTitle": "Asset 27 — Interactive 3D Monochrome Dotted Wireframe Globe",
+    "folderPath": "designs/assets/asset 27/",
+    "htmlPath": "designs/assets/asset 27/index.html",
+    "videoPath": "",
+    "engine": "CANVAS 2D",
+    "hasImages": false,
+    "hasBlueDefault": false,
+    "defaultBgColor": "#000000",
+    "htmlSource": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Asset 27 — Interactive 3D Monochrome Dotted Wireframe Globe</title>\n<style>\n  *, *::before, *::after {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n  }\n\n  html, body {\n    width: 100%;\n    height: 100%;\n    overflow: hidden;\n    background: #000000;\n    user-select: none;\n    -webkit-font-smoothing: antialiased;\n  }\n\n  canvas {\n    display: block;\n    width: 100vw;\n    height: 100vh;\n    cursor: grab;\n  }\n\n  canvas:active {\n    cursor: grabbing;\n  }\n</style>\n</head>\n<body>\n<canvas id=\"globeCanvas\"></canvas>\n\n<script>\n(() => {\n  const canvas = document.getElementById('globeCanvas');\n  const ctx = canvas.getContext('2d');\n  if (!ctx) return;\n\n  // ---------------------------------------------------------------------------\n  // High-Detail Cartographic Coastline Polygons + Inland Sea Cutouts\n  // ---------------------------------------------------------------------------\n  const LAND_POLYGONS = [\n    // North America & Central America (high-detail peninsulas: Alaska, Baja, Florida, Yucatan, Hudson Bay, Labrador)\n    [\n      [-168.1,65.6],[-166.2,68.3],[-161.5,70.3],[-156.6,71.3],[-151.0,70.4],[-144.0,70.1],\n      [-136.5,69.0],[-131.0,70.2],[-126.0,70.0],[-120.5,69.4],[-115.0,68.8],[-108.5,68.6],\n      [-102.0,68.2],[-96.0,68.5],[-93.0,69.5],[-89.5,69.2],[-85.5,68.0],[-82.5,66.8],\n      [-83.5,64.2],[-88.5,63.5],[-91.0,62.5],[-94.2,60.8],[-94.6,58.8],[-92.5,57.2],\n      [-89.0,56.8],[-86.0,55.5],[-82.5,55.0],[-80.5,51.5],[-79.0,51.8],[-78.8,54.8],\n      [-77.5,57.8],[-78.0,60.8],[-75.5,62.2],[-72.0,61.5],[-69.5,59.2],[-67.5,58.8],\n      [-64.5,60.3],[-61.5,57.5],[-59.0,55.2],[-56.0,52.5],[-58.2,51.2],[-62.5,50.2],\n      [-66.0,50.0],[-68.8,48.8],[-65.5,48.2],[-64.5,46.8],[-61.0,45.8],[-63.5,44.6],\n      [-66.0,43.8],[-67.0,45.0],[-69.8,43.8],[-70.8,42.2],[-70.0,41.8],[-71.8,41.2],\n      [-74.0,40.5],[-74.8,39.0],[-75.6,37.2],[-75.5,35.2],[-77.8,34.0],[-79.8,32.6],\n      [-81.4,30.8],[-80.4,27.2],[-80.1,25.2],[-81.2,25.2],[-81.8,26.5],[-82.8,28.8],\n      [-84.2,30.0],[-86.8,30.4],[-89.2,29.2],[-91.5,29.5],[-94.5,29.5],[-97.2,27.8],\n      [-97.5,25.5],[-97.8,22.2],[-96.2,19.2],[-94.2,18.2],[-91.5,18.8],[-90.5,21.2],\n      [-87.1,21.5],[-87.6,18.5],[-88.3,17.2],[-88.2,15.8],[-85.8,16.0],[-83.2,15.0],\n      [-83.6,11.5],[-83.0,9.8],[-80.5,9.0],[-79.0,9.2],[-77.5,8.2],[-78.2,7.5],\n      [-80.5,7.5],[-82.8,8.2],[-84.8,9.8],[-85.8,11.0],[-87.8,13.2],[-90.8,13.9],\n      [-93.2,15.2],[-95.2,16.2],[-98.5,16.5],[-102.5,18.0],[-105.6,20.4],[-106.0,22.8],\n      [-109.2,25.5],[-111.5,28.2],[-113.2,30.8],[-114.7,31.8],[-114.2,29.8],[-112.5,26.8],\n      [-109.9,22.9],[-111.5,24.2],[-114.2,27.5],[-115.8,30.2],[-117.2,32.6],[-120.5,34.5],\n      [-122.0,36.8],[-122.5,37.8],[-123.8,39.5],[-124.2,41.8],[-124.1,44.8],[-124.6,48.3],\n      [-123.0,49.2],[-125.5,50.8],[-128.5,52.8],[-130.8,54.6],[-134.5,57.2],[-137.8,58.8],\n      [-141.5,60.0],[-146.5,60.8],[-150.5,59.8],[-151.5,60.8],[-154.0,58.8],[-158.5,56.5],\n      [-162.5,55.0],[-164.8,54.5],[-161.5,56.2],[-158.0,58.6],[-161.8,59.2],[-165.5,61.2],\n      [-165.8,63.2],[-162.0,64.5],[-166.2,65.0]\n    ],\n    // Newfoundland, Vancouver Island, Queen Charlotte\n    [[-59.4,47.8],[-57.5,50.2],[-55.5,51.5],[-53.0,47.5],[-55.8,46.8]],\n    [[-128.4,50.7],[-125.5,50.0],[-123.5,48.4],[-126.0,49.2]],\n    // Canadian Arctic Archipelago (Baffin, Victoria, Ellesmere, Devon, Banks)\n    [[-85.0,73.2],[-78.0,73.5],[-72.0,71.2],[-66.5,69.0],[-62.0,66.2],[-65.0,63.5],[-69.0,62.5],[-74.0,64.2],[-78.0,67.5],[-81.5,70.0]],\n    [[-118.5,73.2],[-108.0,73.0],[-102.0,70.2],[-105.0,68.8],[-114.5,69.0],[-117.5,71.0]],\n    [[-125.0,74.2],[-118.0,74.2],[-119.5,72.0],[-124.5,72.2]],\n    [[-96.0,77.0],[-89.0,78.0],[-78.0,82.5],[-64.0,82.0],[-72.0,78.5],[-78.0,76.0],[-88.0,75.0]],\n    [[-95.0,75.5],[-82.0,75.5],[-80.0,74.2],[-92.0,74.2]],\n    // Greenland\n    [\n      [-43.8,59.9],[-48.2,61.2],[-51.8,64.2],[-53.5,67.5],[-55.5,70.2],[-56.5,73.5],\n      [-60.5,75.8],[-68.5,76.5],[-72.5,78.2],[-65.0,80.8],[-54.0,82.4],[-40.0,83.4],\n      [-26.0,83.0],[-16.5,81.5],[-18.0,78.2],[-19.5,74.5],[-22.0,70.5],[-26.0,68.5],\n      [-32.5,68.0],[-37.5,65.8],[-41.2,63.2]\n    ],\n    // Caribbean (Cuba, Hispaniola, Jamaica, Puerto Rico, Bahamas)\n    [[-84.9,21.8],[-82.5,23.1],[-79.5,22.8],[-76.0,21.0],[-74.1,20.2],[-77.5,19.9],[-80.5,21.5],[-83.5,22.1]],\n    [[-74.4,18.5],[-72.8,19.9],[-69.8,19.7],[-68.4,18.5],[-71.5,17.8]],\n    [[-78.4,18.3],[-76.2,18.0],[-77.5,17.8]],\n    [[-67.3,18.5],[-65.6,18.4],[-66.5,17.9]],\n    // Hawaii Archipelago\n    [[-156.0,20.1],[-154.8,19.5],[-155.7,19.0],[-156.1,19.7]],\n    [[-156.7,20.9],[-156.0,20.6],[-156.5,20.6]],\n    [[-158.3,21.6],[-157.7,21.3],[-158.1,21.3]],\n    [[-159.8,22.2],[-159.3,21.9],[-159.7,21.9]],\n    // South America\n    [\n      [-77.8,8.2],[-76.8,8.5],[-75.5,10.5],[-74.0,11.2],[-71.6,12.2],[-70.2,11.5],\n      [-68.0,10.6],[-64.0,10.6],[-61.0,9.8],[-58.2,7.2],[-54.5,5.8],[-51.5,4.2],\n      [-49.8,1.5],[-48.0,-0.8],[-44.2,-2.4],[-40.5,-2.9],[-37.2,-4.8],[-35.0,-5.8],\n      [-34.8,-8.0],[-36.8,-10.8],[-38.5,-13.0],[-39.0,-16.5],[-39.8,-19.8],[-41.0,-22.2],\n      [-44.2,-23.2],[-47.8,-25.0],[-48.8,-28.2],[-51.2,-31.5],[-53.5,-33.8],[-55.8,-34.9],\n      [-58.2,-36.2],[-57.5,-38.2],[-61.5,-39.0],[-63.2,-41.0],[-65.0,-42.8],[-65.8,-45.2],\n      [-67.5,-46.5],[-66.0,-48.0],[-68.8,-50.5],[-68.5,-52.5],[-66.5,-54.8],[-68.5,-55.5],\n      [-71.5,-54.5],[-74.2,-52.5],[-75.2,-48.5],[-74.0,-45.0],[-73.8,-41.8],[-73.2,-37.5],\n      [-71.6,-33.0],[-71.5,-29.0],[-70.6,-24.0],[-70.2,-18.5],[-73.5,-16.2],[-76.2,-13.8],\n      [-78.2,-10.2],[-81.2,-5.0],[-80.2,-2.5],[-80.8,-0.5],[-79.8,1.2],[-78.0,2.8],[-77.4,5.5]\n    ],\n    // Iceland\n    [[-24.2,65.8],[-21.5,66.4],[-16.0,66.4],[-13.6,65.0],[-15.5,64.0],[-19.5,63.4],[-22.8,63.9],[-23.8,64.8]],\n    // Great Britain & Ireland\n    [[-5.6,50.1],[-4.5,51.2],[-3.2,51.5],[-4.8,52.0],[-4.2,53.3],[-3.1,54.2],[-4.8,55.0],[-5.6,56.8],[-5.0,58.6],[-3.1,58.6],[-1.8,57.6],[-2.8,56.0],[-1.4,55.0],[-0.1,53.8],[1.7,52.6],[1.4,51.3],[0.2,50.8],[-2.5,50.6]],\n    [[-10.2,51.8],[-9.8,53.8],[-8.2,55.2],[-6.0,55.1],[-5.5,54.3],[-6.2,52.2],[-8.5,51.7]],\n    // Continental Europe + Scandinavia + Iberia + Italy + Greece\n    [\n      [-9.3,38.8],[-8.9,41.8],[-9.2,43.2],[-6.0,43.6],[-1.8,43.4],[-1.5,45.5],[-2.8,47.5],\n      [-4.7,48.4],[-1.8,48.8],[-1.2,49.6],[1.6,50.9],[3.8,51.8],[5.2,53.2],[7.5,53.8],\n      [8.5,55.5],[8.2,57.1],[10.5,57.7],[10.4,55.5],[9.8,54.5],[12.0,54.2],[14.2,54.0],\n      [16.8,54.6],[18.8,54.5],[20.5,55.2],[21.2,56.8],[22.5,57.8],[24.2,57.0],[24.5,59.4],\n      [28.2,59.9],[29.8,60.2],[27.5,60.6],[23.5,60.2],[21.4,61.5],[21.5,63.5],[24.8,65.8],\n      [22.2,65.8],[20.5,63.8],[18.2,62.5],[17.5,60.5],[18.8,59.2],[16.5,56.8],[14.2,55.5],\n      [12.8,55.6],[12.0,57.5],[11.0,59.0],[8.5,58.2],[5.8,58.8],[5.0,60.8],[6.5,62.8],\n      [10.5,64.5],[13.5,67.2],[16.5,69.2],[20.5,70.2],[25.8,71.1],[29.5,70.5],[31.2,69.6],\n      [33.5,69.2],[37.5,68.2],[40.5,66.8],[37.8,64.8],[40.2,64.6],[43.8,66.5],[44.5,68.2],\n      [48.5,67.8],[54.5,68.5],[59.5,69.2],[60.2,66.0],[60.0,55.0],[52.0,51.0],[47.5,47.0],\n      [47.2,45.5],[44.5,45.0],[39.5,47.0],[37.5,45.2],[34.5,45.5],[32.5,46.2],[30.5,46.2],\n      [28.8,44.2],[27.8,42.2],[29.0,41.2],[26.2,40.5],[24.0,40.5],[23.0,39.0],[24.0,38.0],\n      [22.5,36.6],[21.2,37.2],[20.0,39.5],[19.4,41.5],[18.2,42.8],[15.8,44.8],[13.6,45.6],\n      [12.3,45.4],[12.6,44.0],[14.2,42.2],[16.1,41.8],[18.4,40.2],[17.0,40.4],[16.6,38.8],\n      [15.6,38.1],[15.8,39.8],[13.8,41.0],[12.2,41.8],[10.3,43.8],[8.9,44.4],[7.5,43.8],\n      [5.2,43.3],[3.2,42.8],[3.1,41.8],[0.8,40.8],[-0.4,39.4],[-0.8,37.6],[-2.5,36.8],\n      [-5.4,36.0],[-6.5,36.8],[-8.9,37.0]\n    ],\n    // Corsica, Sardinia, Sicily, Crete, Cyprus, Svalbard, Novaya Zemlya\n    [[9.4,43.0],[9.5,41.4],[8.6,41.6],[8.7,42.6]],\n    [[9.6,41.2],[9.7,39.2],[8.4,39.0],[8.3,40.8]],\n    [[15.6,38.2],[15.2,36.7],[12.5,37.8],[13.5,38.2]],\n    [[23.6,35.5],[26.3,35.2],[25.0,34.9]],\n    [[32.3,35.0],[34.5,35.6],[33.0,34.6]],\n    [[11.0,79.5],[21.0,79.8],[24.0,77.8],[14.0,77.0]],\n    [[52.0,71.0],[56.0,74.0],[68.0,76.8],[65.0,74.8],[55.0,70.8]],\n    // Africa\n    [\n      [-5.8,35.8],[-2.0,35.2],[1.5,36.5],[5.5,36.9],[9.8,37.3],[11.0,35.0],[10.2,33.5],\n      [13.2,32.8],[15.5,31.5],[19.8,30.5],[20.2,32.5],[23.5,32.2],[27.5,31.4],[31.5,31.5],\n      [32.5,30.0],[33.8,27.8],[35.5,24.0],[37.2,21.0],[38.8,18.0],[41.5,15.0],[43.3,12.6],\n      [45.0,10.5],[49.0,11.4],[51.4,11.9],[50.5,9.0],[48.0,5.2],[45.0,1.8],[41.5,-1.5],\n      [40.0,-4.5],[39.5,-8.0],[40.5,-11.0],[40.6,-15.0],[37.0,-18.5],[34.8,-20.0],[35.5,-23.8],\n      [32.8,-26.2],[31.0,-29.8],[28.0,-32.8],[25.5,-34.0],[22.0,-34.2],[19.8,-34.8],[18.4,-34.0],\n      [17.9,-32.0],[16.5,-28.8],[15.0,-26.0],[14.4,-22.5],[12.0,-17.2],[12.2,-13.5],[13.5,-10.5],\n      [12.2,-6.0],[9.5,-1.5],[9.4,1.5],[9.8,3.8],[8.5,4.6],[5.5,4.4],[3.0,6.4],[0.2,5.8],\n      [-3.0,5.0],[-7.5,4.4],[-10.8,6.2],[-13.5,8.5],[-15.8,11.2],[-16.8,13.5],[-17.5,14.8],\n      [-16.5,16.5],[-16.2,19.5],[-17.0,21.0],[-15.0,24.2],[-13.2,27.5],[-10.5,29.8],[-9.6,31.8],[-7.5,33.6]\n    ],\n    // Madagascar\n    [[49.3,-12.0],[50.4,-15.5],[49.5,-19.0],[47.2,-25.0],[44.8,-25.4],[43.6,-23.0],[44.2,-19.5],[44.5,-16.2],[46.5,-15.0],[48.0,-13.2]],\n    // Asia (Anatolia, Arabia, Persia, India, Indochina, China, Korea, Siberia, Kamchatka)\n    [\n      [26.2,40.0],[26.8,38.5],[27.4,37.0],[29.0,36.2],[32.5,36.1],[35.8,36.8],[36.2,35.8],\n      [35.5,33.5],[34.5,31.4],[32.8,29.8],[34.5,28.0],[36.8,25.5],[39.0,22.0],[41.2,18.0],\n      [43.4,12.8],[45.5,13.2],[49.0,14.6],[52.8,16.5],[55.5,17.2],[57.8,19.8],[59.8,22.5],\n      [58.0,23.8],[56.3,26.2],[55.0,25.2],[52.0,24.1],[51.2,26.0],[50.0,27.0],[48.5,29.8],\n      [49.8,30.0],[51.5,28.0],[54.5,26.6],[56.8,27.0],[60.5,25.2],[64.8,25.2],[67.2,24.8],\n      [68.8,22.8],[70.2,20.8],[72.5,21.5],[72.8,19.0],[73.5,16.0],[74.8,12.8],[76.5,9.5],\n      [77.6,8.1],[79.2,9.5],[80.2,13.0],[80.8,16.0],[83.2,17.8],[85.8,19.8],[87.5,21.6],\n      [89.5,22.0],[91.8,22.2],[92.5,20.2],[94.2,18.0],[94.5,16.0],[96.5,16.5],[97.8,15.0],\n      [98.4,11.5],[99.2,8.0],[100.5,5.2],[101.8,3.0],[103.8,1.4],[104.2,3.5],[103.2,6.0],\n      [100.5,8.0],[99.5,11.5],[100.6,13.5],[102.5,12.5],[104.5,10.5],[105.2,8.6],[107.0,10.4],\n      [109.2,12.8],[108.5,15.8],[106.8,17.8],[105.8,19.8],[107.2,21.5],[109.8,21.5],[109.8,20.2],\n      [111.5,21.6],[114.2,22.4],[116.8,23.2],[118.8,24.8],[120.2,26.8],[121.8,28.8],[121.8,30.8],\n      [120.5,32.8],[119.5,34.8],[120.8,36.2],[122.5,37.4],[120.5,37.8],[118.0,38.2],[118.2,39.5],\n      [120.2,40.2],[121.8,39.0],[124.2,39.9],[125.5,38.8],[126.5,37.2],[126.2,34.8],[128.8,35.1],\n      [129.4,36.8],[128.2,38.8],[129.8,41.5],[131.8,43.0],[135.2,44.2],[138.5,46.8],[140.5,50.5],\n      [141.2,53.2],[138.5,54.2],[136.5,54.8],[138.8,57.2],[142.8,59.4],[147.8,59.4],[151.2,59.5],\n      [154.5,61.2],[158.0,61.8],[160.2,59.5],[156.5,56.5],[155.8,53.0],[156.8,51.0],[158.8,52.8],\n      [162.2,55.5],[163.2,58.5],[165.5,60.2],[170.5,60.5],[174.5,61.8],[179.5,62.8],[179.8,65.2],\n      [172.0,64.5],[170.5,66.2],[179.0,68.8],[172.0,70.0],[162.0,69.6],[152.0,71.0],[142.0,72.4],\n      [135.0,71.5],[129.0,72.2],[124.0,73.4],[114.0,73.6],[108.0,75.8],[104.5,77.6],[98.0,76.4],\n      [90.0,75.2],[84.0,73.5],[78.0,72.8],[73.0,72.8],[70.0,72.8],[68.8,69.5],[66.5,68.5],\n      [60.2,66.0],[60.0,55.0],[52.0,51.0],[47.5,47.0],[48.5,44.5],[49.8,40.4],[49.0,39.0],\n      [51.2,36.8],[53.8,37.0],[53.8,40.2],[52.2,42.5],[50.5,44.5],[47.2,45.5],[44.5,45.0],\n      [41.5,43.0],[41.5,41.2],[38.0,41.0],[35.2,42.0],[32.0,41.5],[29.0,41.2]\n    ],\n    // Hainan, Taiwan, Sri Lanka\n    [[108.6,19.2],[110.9,20.0],[110.4,18.3],[108.8,18.3]],\n    [[120.2,22.8],[121.0,24.8],[121.9,25.1],[121.5,23.2],[120.8,21.9]],\n    [[79.8,9.6],[81.2,8.6],[81.8,6.8],[80.5,5.9],[79.8,7.5]],\n    // Sakhalin\n    [[142.2,54.2],[143.3,51.5],[143.5,46.5],[141.9,46.2],[142.0,50.8]],\n    // Japanese Archipelago (Hokkaido, Honshu, Shikoku, Kyushu)\n    [[140.0,41.5],[141.5,45.4],[144.5,44.0],[145.6,43.3],[143.2,42.0],[140.8,41.8]],\n    [[140.8,41.2],[142.0,39.6],[140.9,37.0],[140.8,35.6],[139.6,35.1],[138.2,34.6],[136.8,34.4],[135.2,33.5],[132.5,34.0],[130.9,34.0],[131.5,34.6],[134.2,35.5],[136.8,37.2],[139.5,38.8],[140.2,40.8]],\n    [[132.2,33.4],[134.6,34.2],[134.2,33.2],[132.8,32.8]],\n    [[129.8,33.2],[131.2,33.6],[131.6,31.5],[130.6,31.0]],\n    // Philippines (Luzon, Visayas, Mindanao, Palawan)\n    [[120.4,18.4],[122.3,18.2],[122.4,15.5],[124.0,13.8],[123.8,12.6],[121.8,13.8],[120.2,14.6],[119.9,16.2]],\n    [[122.0,11.6],[125.5,12.2],[125.6,10.5],[123.2,9.5]],\n    [[123.2,8.5],[125.6,9.8],[126.5,7.2],[125.4,5.6],[124.0,6.2],[122.0,7.0]],\n    [[117.2,8.5],[119.6,11.2],[119.2,10.2],[117.6,8.8]],\n    // Indonesia & Maritime SE Asia (Sumatra, Java, Lesser Sunda, Borneo, Sulawesi, Halmahera, New Guinea)\n    [[95.3,5.6],[97.8,4.8],[99.8,3.2],[102.5,0.8],[104.5,-1.5],[105.9,-5.8],[104.5,-5.9],[102.2,-3.8],[100.2,-1.2],[98.5,1.5],[96.2,3.8]],\n    [[105.5,-6.5],[108.5,-6.4],[111.5,-6.8],[114.4,-7.8],[114.4,-8.6],[111.0,-8.2],[107.5,-7.6],[105.3,-6.8]],\n    [[115.0,-8.4],[119.0,-8.5],[123.5,-8.4],[127.0,-8.4],[125.0,-9.2],[120.0,-9.6],[115.2,-8.8]],\n    [[109.2,1.8],[111.5,2.8],[114.5,4.8],[117.0,6.9],[119.0,5.2],[117.8,3.0],[118.8,1.0],[116.8,-1.5],[116.2,-3.6],[114.5,-4.1],[111.8,-3.2],[110.0,-1.8],[109.0,0.2]],\n    [[120.0,0.8],[124.8,1.5],[125.2,1.0],[121.2,0.3],[120.5,-1.2],[123.2,-1.5],[122.0,-2.2],[123.0,-4.5],[121.8,-5.2],[120.5,-3.2],[120.4,-5.5],[119.4,-5.2],[118.9,-2.5],[119.8,-0.5]],\n    [[130.8,-1.0],[132.5,-0.5],[134.2,-1.8],[136.0,-2.2],[140.5,-2.6],[144.5,-3.8],[147.8,-6.5],[147.0,-7.5],[150.6,-10.2],[149.2,-10.5],[146.5,-8.5],[143.5,-8.2],[141.2,-9.1],[138.5,-8.2],[137.2,-5.2],[134.5,-4.0],[132.2,-2.8]],\n    // Australia & Tasmania\n    [\n      [113.5,-24.5],[114.2,-21.8],[118.5,-20.0],[122.2,-18.0],[124.5,-16.2],[126.8,-13.8],\n      [129.8,-14.8],[130.8,-12.2],[132.8,-11.2],[135.5,-12.0],[136.8,-12.5],[135.8,-15.0],\n      [138.2,-16.8],[141.0,-17.5],[141.6,-15.0],[142.5,-10.8],[143.8,-12.8],[145.4,-15.5],\n      [146.8,-19.2],[149.5,-21.8],[151.8,-24.5],[153.2,-27.2],[153.5,-29.8],[152.5,-32.5],\n      [151.2,-34.2],[150.0,-37.5],[147.5,-38.2],[144.8,-38.4],[141.5,-38.4],[139.2,-35.8],\n      [137.5,-35.0],[135.5,-34.8],[134.0,-32.8],[131.5,-31.5],[127.5,-32.2],[123.5,-33.9],\n      [119.5,-34.2],[115.6,-34.4],[115.0,-33.5],[115.6,-31.5],[114.0,-27.5]\n    ],\n    [[144.7,-40.7],[148.3,-40.9],[148.0,-43.2],[146.0,-43.6],[145.2,-42.2]],\n    // New Zealand (North & South Islands)\n    [[172.7,-34.4],[174.8,-36.5],[175.8,-37.5],[178.5,-37.7],[177.8,-39.2],[175.4,-41.5],[174.0,-39.4],[174.6,-37.2],[173.2,-35.2]],\n    [[172.7,-40.6],[174.2,-41.5],[172.8,-43.8],[170.5,-45.9],[168.0,-46.6],[166.5,-45.8],[168.2,-44.2],[171.2,-42.0]],\n    // Antarctica\n    [\n      [-180,-76.5],[-165,-78.2],[-148,-76.2],[-132,-74.5],[-115,-74.0],[-100,-73.2],\n      [-85,-73.2],[-74,-70.5],[-66,-66.5],[-58,-63.3],[-57,-65.5],[-61,-69.2],\n      [-60,-74.5],[-42,-77.5],[-25,-75.5],[-10,-71.2],[5,-70.0],[22,-69.8],\n      [38,-69.2],[52,-66.2],[68,-67.8],[85,-66.8],[102,-66.2],[118,-66.8],\n      [135,-66.5],[150,-68.2],[165,-70.8],[171,-72.2],[166,-77.2],[180,-76.5],\n      [180,-89.5],[-180,-89.5]\n    ]\n  ];\n\n  // Inland seas / major lakes to punch out of landmass mask (Black Sea, Caspian, Great Lakes, etc.)\n  const WATER_CUTOUTS = [\n    // Black Sea\n    [[27.8,42.2],[29.0,41.2],[32.0,41.4],[36.5,41.2],[39.8,43.5],[37.5,44.8],[34.0,44.5],[31.0,46.2],[29.6,45.2]],\n    // Caspian Sea\n    [[47.5,45.2],[50.5,44.8],[52.2,42.0],[53.8,39.8],[53.6,37.0],[51.0,36.8],[49.0,38.8],[49.8,40.4],[48.2,43.2]],\n    // Lake Superior + Michigan + Huron\n    [[-92.0,46.8],[-88.0,48.6],[-84.5,46.5],[-82.2,45.8],[-82.5,43.2],[-84.5,45.6],[-87.6,41.8],[-87.8,44.5],[-86.5,45.8],[-90.5,46.6]],\n    // Lake Victoria\n    [[31.6,-0.5],[34.0,-0.2],[33.8,-2.5],[31.8,-2.4]]\n  ];\n\n  // Rasterize high-precision 1080x540 (0.33 deg) land mask\n  const MAP_W = 1080;\n  const MAP_H = 540;\n  const maskCanvas = document.createElement('canvas');\n  maskCanvas.width = MAP_W;\n  maskCanvas.height = MAP_H;\n  const mctx = maskCanvas.getContext('2d');\n  mctx.fillStyle = '#000';\n  mctx.fillRect(0, 0, MAP_W, MAP_H);\n\n  function tracePoly(poly) {\n    mctx.beginPath();\n    for (let i = 0; i < poly.length; i++) {\n      const x = ((poly[i][0] + 180) / 360) * MAP_W;\n      const y = ((90 - poly[i][1]) / 180) * MAP_H;\n      if (i === 0) mctx.moveTo(x, y);\n      else mctx.lineTo(x, y);\n    }\n    mctx.closePath();\n  }\n\n  mctx.fillStyle = '#fff';\n  for (const poly of LAND_POLYGONS) {\n    tracePoly(poly);\n    mctx.fill();\n  }\n  mctx.fillStyle = '#000';\n  for (const hole of WATER_CUTOUTS) {\n    tracePoly(hole);\n    mctx.fill();\n  }\n\n  const maskData = mctx.getImageData(0, 0, MAP_W, MAP_H).data;\n  function isLand(lonDeg, latDeg) {\n    const x = Math.max(0, Math.min(MAP_W - 1, Math.floor(((lonDeg + 180) / 360) * MAP_W)));\n    const y = Math.max(0, Math.min(MAP_H - 1, Math.floor(((90 - latDeg) / 180) * MAP_H)));\n    return maskData[(y * MAP_W + x) * 4] > 128;\n  }\n\n  // ---------------------------------------------------------------------------\n  // Fine-Grained Dense Spherical Matrix Dots (~0.98 deg spacing -> ~13,000+ dots!)\n  // Matches the tight stippled continent texture in frames 00:00 -> 00:06!\n  // ---------------------------------------------------------------------------\n  const landDots = [];\n  const latStep = 0.98;\n  for (let lat = -87.5; lat <= 87.5; lat += latStep) {\n    const cosLat = Math.cos((lat * Math.PI) / 180);\n    const lonCount = Math.max(8, Math.round((360 / latStep) * cosLat));\n    const lonStep = 360 / lonCount;\n    for (let j = 0; j < lonCount; j++) {\n      const lon = -180 + (j + 0.5) * lonStep;\n      if (isLand(lon, lat)) {\n        const phi = (lat * Math.PI) / 180;\n        const lam = (lon * Math.PI) / 180;\n        landDots.push(\n          Math.cos(phi) * Math.sin(lam),\n          Math.sin(phi),\n          Math.cos(phi) * Math.cos(lam)\n        );\n      }\n    }\n  }\n  const dotArray = new Float32Array(landDots);\n\n  // Smooth coastline polylines (Chaikin corner-smoothed once so coastlines look organic, never jagged!)\n  function smoothPolygon(poly) {\n    if (poly.length < 5) return poly;\n    const out = [];\n    const n = poly.length;\n    for (let i = 0; i < n; i++) {\n      const a = poly[i];\n      const b = poly[(i + 1) % n];\n      // Avoid wrapping across anti-meridian for Antarctica\n      if (Math.abs(b[0] - a[0]) > 90) {\n        out.push(a);\n        continue;\n      }\n      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);\n      out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);\n    }\n    return out;\n  }\n\n  const allOutlines = LAND_POLYGONS.concat(WATER_CUTOUTS).map((rawPoly) => {\n    const poly = smoothPolygon(rawPoly);\n    const pts = [];\n    for (let i = 0; i < poly.length; i++) {\n      const a = poly[i];\n      const b = poly[(i + 1) % poly.length];\n      if (Math.abs(b[0] - a[0]) > 90) {\n        const phi = (a[1] * Math.PI) / 180;\n        const lam = (a[0] * Math.PI) / 180;\n        pts.push([Math.cos(phi) * Math.sin(lam), Math.sin(phi), Math.cos(phi) * Math.cos(lam)]);\n        continue;\n      }\n      const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);\n      const steps = Math.max(1, Math.ceil(dist / 2.2));\n      for (let s = 0; s < steps; s++) {\n        const t = s / steps;\n        const lon = a[0] + (b[0] - a[0]) * t;\n        const lat = a[1] + (b[1] - a[1]) * t;\n        const phi = (lat * Math.PI) / 180;\n        const lam = (lon * Math.PI) / 180;\n        pts.push([\n          Math.cos(phi) * Math.sin(lam),\n          Math.sin(phi),\n          Math.cos(phi) * Math.cos(lam)\n        ]);\n      }\n    }\n    return pts;\n  });\n\n  // Start facing East/South Asia & Indian Ocean like 00:00 of the reference video\n  let yaw = -1.78;\n  let pitch = 0.28;\n  let velYaw = 0;\n  let velPitch = 0;\n  let dragging = false;\n  let lastX = 0;\n  let lastY = 0;\n\n  canvas.addEventListener('pointerdown', (e) => {\n    dragging = true;\n    lastX = e.clientX;\n    lastY = e.clientY;\n    velYaw = 0;\n    velPitch = 0;\n    canvas.setPointerCapture(e.pointerId);\n  });\n\n  canvas.addEventListener('pointermove', (e) => {\n    if (!dragging) return;\n    const dx = e.clientX - lastX;\n    const dy = e.clientY - lastY;\n    lastX = e.clientX;\n    lastY = e.clientY;\n    velYaw = dx * 0.006;\n    velPitch = dy * 0.006;\n    yaw += velYaw;\n    pitch = Math.max(-1.45, Math.min(1.45, pitch + velPitch));\n  });\n\n  function stopDrag() {\n    dragging = false;\n  }\n  canvas.addEventListener('pointerup', stopDrag);\n  canvas.addEventListener('pointercancel', stopDrag);\n\n  let width = 0;\n  let height = 0;\n  let dpr = 1;\n\n  function resize() {\n    dpr = Math.min(window.devicePixelRatio || 1, 2);\n    width = window.innerWidth;\n    height = window.innerHeight;\n    canvas.width = Math.max(1, Math.round(width * dpr));\n    canvas.height = Math.max(1, Math.round(height * dpr));\n    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);\n  }\n  window.addEventListener('resize', resize);\n  resize();\n\n  function render() {\n    if (!dragging) {\n      yaw += 0.0034 + velYaw;\n      pitch = Math.max(-1.45, Math.min(1.45, pitch + velPitch));\n      velYaw *= 0.93;\n      velPitch *= 0.93;\n    }\n\n    ctx.fillStyle = '#000000';\n    ctx.fillRect(0, 0, width, height);\n\n    const cx = width * 0.5;\n    const cy = height * 0.5;\n    const R = Math.min(width, height) * 0.405;\n\n    const cosY = Math.cos(yaw);\n    const sinY = Math.sin(yaw);\n    const cosP = Math.cos(pitch);\n    const sinP = Math.sin(pitch);\n\n    function project(x, y, z) {\n      const x1 = x * cosY + z * sinY;\n      const z1 = -x * sinY + z * cosY;\n      const y2 = y * cosP - z1 * sinP;\n      const z2 = y * sinP + z1 * cosP;\n      return [cx + x1 * R, cy - y2 * R, z2];\n    }\n\n    // 1. Crisp outer horizon circle\n    ctx.beginPath();\n    ctx.arc(cx, cy, R, 0, Math.PI * 2);\n    ctx.fillStyle = '#000000';\n    ctx.fill();\n    ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';\n    ctx.lineWidth = 1.0;\n    ctx.stroke();\n\n    // 2. Latitude & Longitude Graticule Lines (every 15 deg, front hemisphere)\n    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';\n    ctx.lineWidth = 0.75;\n    ctx.beginPath();\n\n    for (let lat = -75; lat <= 75; lat += 15) {\n      const phi = (lat * Math.PI) / 180;\n      const cosPhi = Math.cos(phi);\n      const sinPhi = Math.sin(phi);\n      let drawing = false;\n      for (let deg = 0; deg <= 360; deg += 2.5) {\n        const lam = (deg * Math.PI) / 180;\n        const p = project(cosPhi * Math.sin(lam), sinPhi, cosPhi * Math.cos(lam));\n        if (p[2] >= 0) {\n          if (!drawing) { ctx.moveTo(p[0], p[1]); drawing = true; }\n          else ctx.lineTo(p[0], p[1]);\n        } else {\n          drawing = false;\n        }\n      }\n    }\n\n    for (let lon = 0; lon < 360; lon += 15) {\n      const lam = (lon * Math.PI) / 180;\n      const sinLam = Math.sin(lam);\n      const cosLam = Math.cos(lam);\n      let drawing = false;\n      for (let lat = -90; lat <= 90; lat += 2.5) {\n        const phi = (lat * Math.PI) / 180;\n        const cosPhi = Math.cos(phi);\n        const p = project(cosPhi * sinLam, Math.sin(phi), cosPhi * cosLam);\n        if (p[2] >= 0) {\n          if (!drawing) { ctx.moveTo(p[0], p[1]); drawing = true; }\n          else ctx.lineTo(p[0], p[1]);\n        } else {\n          drawing = false;\n        }\n      }\n    }\n    ctx.stroke();\n\n    // 3. Delicate organic coastline stroke (front hemisphere)\n    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';\n    ctx.lineWidth = 0.72;\n    ctx.beginPath();\n    for (let c = 0; c < allOutlines.length; c++) {\n      const poly = allOutlines[c];\n      let drawing = false;\n      for (let i = 0; i <= poly.length; i++) {\n        const v = poly[i % poly.length];\n        const p = project(v[0], v[1], v[2]);\n        if (p[2] >= 0.005) {\n          if (!drawing) { ctx.moveTo(p[0], p[1]); drawing = true; }\n          else ctx.lineTo(p[0], p[1]);\n        } else {\n          drawing = false;\n        }\n      }\n    }\n    ctx.stroke();\n\n    // 4. Tight, razor-sharp halftone stipple matrix dots across all landmasses\n    const dotSize = Math.max(1.15, Math.min(1.65, R / 235));\n    const halfDot = dotSize * 0.5;\n    ctx.fillStyle = '#ffffff';\n\n    for (let i = 0; i < dotArray.length; i += 3) {\n      const x = dotArray[i];\n      const y = dotArray[i + 1];\n      const z = dotArray[i + 2];\n\n      const x1 = x * cosY + z * sinY;\n      const z1 = -x * sinY + z * cosY;\n      const y2 = y * cosP - z1 * sinP;\n      const z2 = y * sinP + z1 * cosP;\n\n      if (z2 <= 0.01) continue;\n\n      const sx = cx + x1 * R;\n      const sy = cy - y2 * R;\n      ctx.globalAlpha = Math.min(1, 0.45 + z2 * 0.68);\n      ctx.fillRect(sx - halfDot, sy - halfDot, dotSize, dotSize);\n    }\n    ctx.globalAlpha = 1;\n\n    requestAnimationFrame(render);\n  }\n\n  requestAnimationFrame(render);\n})();\n</script>\n</body>\n</html>\n",
+    "controlParameterSet": {
+      "speeds": {
+        "animationSpeed": {
+          "label": "MASTER ANIMATION SPEED",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "autoPlay": {
+          "label": "AUTO-PLAY / CONTINUOUS MOTION",
+          "value": true,
+          "defaultValue": true,
+          "type": "toggle"
+        },
+        "reverseDirection": {
+          "label": "REVERSE MOTION DIRECTION",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "autoDrive": {
+          "label": "AUTO-ORBIT / AUTO-SCROLL DRIVE",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "dragSensitivity": {
+          "label": "POINTER DRAG SENSITIVITY",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "motionSmoothing": {
+          "label": "INERTIA / DAMPING FACTOR",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "componentSpeeds": []
+      },
+      "effects": {
+        "scale": {
+          "label": "STAGE SCALE / ZOOM",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2.2,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "perspective": {
+          "label": "3D PERSPECTIVE DEPTH",
+          "value": 900,
+          "defaultValue": 900,
+          "min": 200,
+          "max": 2400,
+          "step": 25,
+          "unit": "px"
+        },
+        "tiltX": {
+          "label": "3D STAGE TILT X",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "tiltY": {
+          "label": "3D STAGE TILT Y",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "rotateZ": {
+          "label": "STAGE ROTATION Z",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "blur": {
+          "label": "OPTICAL GAUSSIAN BLUR",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "unit": "px"
+        },
+        "glowIntensity": {
+          "label": "BLOOM / DROP-GLOW STRENGTH",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "px"
+        },
+        "glowColor": {
+          "label": "BLOOM GLOW COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "liquidDistortion": {
+          "label": "LIQUID SVG TURBULENCE WARP",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 1,
+          "unit": ""
+        },
+        "liquidFrequency": {
+          "label": "TURBULENCE WAVE FREQUENCY",
+          "value": 0.015,
+          "defaultValue": 0.015,
+          "min": 0.002,
+          "max": 0.06,
+          "step": 0.002,
+          "unit": ""
+        },
+        "vignette": {
+          "label": "STUDIO RADIAL VIGNETTE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 90,
+          "step": 2,
+          "unit": "%"
+        },
+        "componentEffects": []
+      },
+      "colours": {
+        "backgroundColor": {
+          "label": "STAGE BACKGROUND COLOUR",
+          "value": "#000000",
+          "defaultValue": "#000000",
+          "type": "color"
+        },
+        "hueRotate": {
+          "label": "HUE SHIFT ANGLE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "saturate": {
+          "label": "COLOUR SATURATION",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 0,
+          "max": 300,
+          "step": 5,
+          "unit": "%"
+        },
+        "brightness": {
+          "label": "EXPOSURE BRIGHTNESS",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "contrast": {
+          "label": "TONAL CONTRAST",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "invert": {
+          "label": "INVERT / NEGATIVE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "sepia": {
+          "label": "WARM SEPIA FILTER",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "tintColor": {
+          "label": "OVERLAY TINT COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "tintOpacity": {
+          "label": "OVERLAY TINT OPACITY",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 85,
+          "step": 5,
+          "unit": "%"
+        },
+        "hexColorParams": [
+          {
+            "key": "hex_1",
+            "label": "PRIMARY SURFACE HEX",
+            "value": "#000000",
+            "defaultValue": "#000000",
+            "rawHex": "#000000"
+          },
+          {
+            "key": "hex_2",
+            "label": "PALETTE HEX 2",
+            "value": "#ffffff",
+            "defaultValue": "#ffffff",
+            "rawHex": "#fff"
+          }
+        ],
+        "shaderColorParams": []
+      },
+      "htmlProperties": {
+        "documentTitle": {
+          "label": "HTML <TITLE> PROPERTY",
+          "value": "Asset 27 — Interactive 3D Monochrome Dotted Wireframe Globe",
+          "defaultValue": "Asset 27 — Interactive 3D Monochrome Dotted Wireframe Globe",
+          "type": "text"
+        },
+        "bodyId": {
+          "label": "BODY [ID] ATTRIBUTE",
+          "value": "assets-asset-27",
+          "defaultValue": "assets-asset-27",
+          "type": "text"
+        },
+        "bodyClass": {
+          "label": "BODY [CLASS] ATTRIBUTE",
+          "value": "",
+          "defaultValue": "",
+          "type": "text"
+        },
+        "bodyDir": {
+          "label": "HTML [DIR] DIRECTION",
+          "value": "ltr",
+          "defaultValue": "ltr",
+          "options": [
+            "ltr",
+            "rtl"
+          ]
+        },
+        "dataTheme": {
+          "label": "BODY [DATA-THEME] ATTRIBUTE",
+          "value": "dark-carbon",
+          "defaultValue": "dark-carbon",
+          "type": "text"
+        },
+        "fontFamily": {
+          "label": "COMPONENT FONT-FAMILY",
+          "value": "Inter, system-ui, sans-serif",
+          "defaultValue": "Inter, system-ui, sans-serif",
+          "options": [
+            "Inter, system-ui, sans-serif",
+            "monospace",
+            "sans-serif"
+          ]
+        },
+        "cursor": {
+          "label": "STAGE [STYLE.CURSOR]",
+          "value": "grab",
+          "defaultValue": "grab",
+          "options": [
+            "default",
+            "grab",
+            "pointer",
+            "crosshair",
+            "none"
+          ]
+        },
+        "overflow": {
+          "label": "BODY [STYLE.OVERFLOW]",
+          "value": "hidden",
+          "defaultValue": "hidden",
+          "options": [
+            "hidden",
+            "visible",
+            "auto"
+          ]
+        },
+        "opacity": {
+          "label": "BODY [STYLE.OPACITY]",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 1,
+          "step": 0.05
+        },
+        "padding": {
+          "label": "BODY [STYLE.PADDING]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 64,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderRadius": {
+          "label": "STAGE [STYLE.BORDER-RADIUS]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderWidth": {
+          "label": "STAGE [STYLE.BORDER-WIDTH]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 16,
+          "step": 1,
+          "unit": "px"
+        },
+        "borderColor": {
+          "label": "STAGE [STYLE.BORDER-COLOR]",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "stageWidth": {
+          "label": "STAGE [STYLE.WIDTH]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "stageHeight": {
+          "label": "STAGE [STYLE.HEIGHT]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "mixBlendMode": {
+          "label": "STAGE [STYLE.MIX-BLEND-MODE]",
+          "value": "normal",
+          "defaultValue": "normal",
+          "options": [
+            "normal",
+            "screen",
+            "lighten",
+            "multiply",
+            "difference",
+            "exclusion",
+            "overlay"
+          ]
+        },
+        "domElements": [],
+        "cssRuleParams": [],
+        "stringParams": [],
+        "imageSlots": []
+      }
+    }
+  },
+  {
+    "id": "assets__asset-28",
+    "section": "assets",
+    "name": "asset 28",
+    "rawTitle": "Asset 28 — 3D Iridescent Kinetic Metallic Pill Fan",
+    "displayTitle": "Asset 28 — 3D Iridescent Kinetic Metallic Pill Fan",
+    "folderPath": "designs/assets/asset 28/",
+    "htmlPath": "designs/assets/asset 28/index.html",
+    "videoPath": "",
+    "engine": "WEBGL 3D",
+    "hasImages": false,
+    "hasBlueDefault": false,
+    "defaultBgColor": "#000000",
+    "htmlSource": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Asset 28 — 3D Iridescent Kinetic Metallic Pill Fan</title>\n<style>\n  *, *::before, *::after {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n  }\n\n  html, body {\n    width: 100%;\n    height: 100%;\n    overflow: hidden;\n    background: #000000;\n    user-select: none;\n    -webkit-font-smoothing: antialiased;\n  }\n\n  canvas {\n    display: block;\n    width: 100vw;\n    height: 100vh;\n    cursor: ew-resize;\n  }\n</style>\n</head>\n<body>\n<canvas id=\"glCanvas\"></canvas>\n\n<script>\n(() => {\n  const canvas = document.getElementById('glCanvas');\n  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }) ||\n             canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });\n  if (!gl) return;\n\n  // ---------------------------------------------------------------------------\n  // High-Resolution Extruded 3D Stadium / Pill Geometry with Beveled Rim\n  // ---------------------------------------------------------------------------\n  function createPillGeometry(width, height, depth, arcSegs) {\n    const r = width * 0.5;\n    const straightH = Math.max(0.01, height - width);\n    const halfH = straightH * 0.5;\n    const halfD = depth * 0.5;\n\n    const outline = [];\n    for (let i = 0; i <= arcSegs; i++) {\n      const a = (i / arcSegs) * Math.PI;\n      outline.push([Math.cos(a) * r, halfH + Math.sin(a) * r, Math.cos(a), Math.sin(a)]);\n    }\n    for (let i = 0; i <= arcSegs; i++) {\n      const a = Math.PI + (i / arcSegs) * Math.PI;\n      outline.push([Math.cos(a) * r, -halfH + Math.sin(a) * r, Math.cos(a), Math.sin(a)]);\n    }\n\n    const positions = [];\n    const normals = [];\n    const uvs = [];\n    const matIds = []; // 0 = anodized lavender/blue face, 1 = copper-magenta-prism metallic rim\n    const indices = [];\n\n    function addV(x, y, z, nx, ny, nz, u, v, m) {\n      positions.push(x, y, z);\n      normals.push(nx, ny, nz);\n      uvs.push(u, v);\n      matIds.push(m);\n      return positions.length / 3 - 1;\n    }\n\n    const nPts = outline.length;\n    const bevel = depth * 0.13;\n    const insetX = (r - bevel * 0.6) / r;\n    const insetY = 1 - (bevel * 0.6) / (height * 0.5);\n\n    // Front flat face (+Z)\n    const fCenter = addV(0, 0, halfD, 0, 0, 1, 0.5, 0.5, 0.0);\n    const fRing = [];\n    for (let i = 0; i < nPts; i++) {\n      const [px, py] = outline[i];\n      const fx = px * insetX;\n      const fy = py * insetY;\n      fRing.push(addV(fx, fy, halfD, 0, 0, 1, fx / width + 0.5, fy / height + 0.5, 0.0));\n    }\n    for (let i = 0; i < nPts; i++) {\n      indices.push(fCenter, fRing[i], fRing[(i + 1) % nPts]);\n    }\n\n    // Back flat face (-Z)\n    const bCenter = addV(0, 0, -halfD, 0, 0, -1, 0.5, 0.5, 0.0);\n    const bRing = [];\n    for (let i = 0; i < nPts; i++) {\n      const [px, py] = outline[i];\n      const fx = px * insetX;\n      const fy = py * insetY;\n      bRing.push(addV(fx, fy, -halfD, 0, 0, -1, fx / width + 0.5, fy / height + 0.5, 0.0));\n    }\n    for (let i = 0; i < nPts; i++) {\n      indices.push(bCenter, bRing[(i + 1) % nPts], bRing[i]);\n    }\n\n    // Extruded beveled metallic rim\n    const ringsSpec = [\n      { z: halfD, sx: insetX, sy: insetY, nz: 0.68, nr: 0.73 },\n      { z: halfD - bevel, sx: 1.0, sy: 1.0, nz: 0.14, nr: 0.99 },\n      { z: -halfD + bevel, sx: 1.0, sy: 1.0, nz: -0.14, nr: 0.99 },\n      { z: -halfD, sx: insetX, sy: insetY, nz: -0.68, nr: 0.73 }\n    ];\n\n    const rimRings = ringsSpec.map((rs, rIdx) => {\n      const arr = [];\n      for (let i = 0; i < nPts; i++) {\n        const [px, py, ox, oy] = outline[i];\n        const nx = ox * rs.nr;\n        const ny = oy * rs.nr;\n        const nz = rs.nz;\n        const len = Math.hypot(nx, ny, nz) || 1;\n        arr.push(addV(px * rs.sx, py * rs.sy, rs.z, nx / len, ny / len, nz / len, i / nPts, rIdx / 3, 1.0));\n      }\n      return arr;\n    });\n\n    for (let rIdx = 0; rIdx < rimRings.length - 1; rIdx++) {\n      const A = rimRings[rIdx];\n      const B = rimRings[rIdx + 1];\n      for (let i = 0; i < nPts; i++) {\n        const nxt = (i + 1) % nPts;\n        indices.push(A[i], B[i], B[nxt], A[i], B[nxt], A[nxt]);\n      }\n    }\n\n    return {\n      positions: new Float32Array(positions),\n      normals: new Float32Array(normals),\n      uvs: new Float32Array(uvs),\n      matIds: new Float32Array(matIds),\n      indices: new Uint16Array(indices)\n    };\n  }\n\n  const vsSource = `\n    attribute vec3 aPos;\n    attribute vec3 aNormal;\n    attribute vec2 aUv;\n    attribute float aMatId;\n\n    uniform mat4 uProj;\n    uniform mat4 uModel;\n    uniform mat3 uNormalMat;\n\n    varying vec3 vWorldPos;\n    varying vec3 vNormal;\n    varying vec2 vUv;\n    varying float vMatId;\n    varying vec3 vLocalPos;\n\n    void main() {\n      vec4 world = uModel * vec4(aPos, 1.0);\n      vWorldPos = world.xyz;\n      vNormal = normalize(uNormalMat * aNormal);\n      vUv = aUv;\n      vMatId = aMatId;\n      vLocalPos = aPos;\n      gl_Position = uProj * world;\n    }\n  `;\n\n  const fsSource = `\n    precision highp float;\n\n    uniform vec3 uCamPos;\n    uniform float uBladeNorm;\n\n    varying vec3 vWorldPos;\n    varying vec3 vNormal;\n    varying vec2 vUv;\n    varying float vMatId;\n    varying vec3 vLocalPos;\n\n    // Rich copper / rose-gold / hot-magenta / violet / cyan metallic iridescence\n    vec3 prismMetal(float phase) {\n      vec3 c0 = vec3(0.95, 0.56, 0.34); // Warm Copper / Rose-Gold\n      vec3 c1 = vec3(0.92, 0.20, 0.56); // Hot Magenta-Pink\n      vec3 c2 = vec3(0.42, 0.22, 0.88); // Deep Electric Violet\n      vec3 c3 = vec3(0.20, 0.72, 0.94); // Cerulean Cyan\n      float p = fract(phase);\n      if (p < 0.25) return mix(c0, c1, p * 4.0);\n      if (p < 0.50) return mix(c1, c2, (p - 0.25) * 4.0);\n      if (p < 0.75) return mix(c2, c3, (p - 0.50) * 4.0);\n      return mix(c3, c0, (p - 0.75) * 4.0);\n    }\n\n    void main() {\n      vec3 N = normalize(vNormal);\n      vec3 V = normalize(uCamPos - vWorldPos);\n      float ndotv = clamp(dot(N, V), 0.0, 1.0);\n\n      // Studio lighting matching the exact luminous periwinkle/indigo/teal/copper look in 00:00->00:10\n      vec3 L1 = normalize(vec3(-0.35, 0.65, 0.85));\n      vec3 L2 = normalize(vec3(0.68, 0.25, 0.68));\n      float diff1 = max(dot(N, L1), 0.0);\n      float diff2 = max(dot(N, L2), 0.0);\n\n      //Normalized height along visible upper portion of each pill\n      float hNorm = clamp((vLocalPos.y + 0.35) / 1.95, 0.0, 1.0);\n\n      vec3 col;\n      if (vMatId < 0.5) {\n        // ---- SATIN ANODIZED PILL FACE ----\n        // Bright pastel periwinkle-lavender when facing viewer (00:08 left / 00:09 right)\n        vec3 cOpenTop   = vec3(0.63, 0.56, 0.99); // Luminous Lavender-Periwinkle (#a18ffc)\n        vec3 cOpenMid   = vec3(0.46, 0.45, 0.96); // Soft Indigo-Blue (#7573f5)\n        vec3 cOpenLow   = vec3(0.16, 0.58, 0.86); // Cerulean Teal-Blue near inner fan (#2994dc)\n\n        // Deep royal cobalt/ultramarine & crimson-plum when angled sharply near center (00:00-00:05)\n        vec3 cSteepTop  = vec3(0.20, 0.14, 0.62); // Deep Royal Violet-Indigo\n        vec3 cSteepWarm = vec3(0.58, 0.14, 0.36); // Warm Plum-Burgundy reflection\n        vec3 cSteepTeal = vec3(0.12, 0.48, 0.72); // Deep Ocean Teal\n\n        float openFactor = smoothstep(0.12, 0.86, ndotv);\n\n        vec3 openGrad = mix(cOpenLow, mix(cOpenMid, cOpenTop, smoothstep(0.25, 0.85, hNorm)), smoothstep(0.05, 0.58, hNorm));\n        // Warm plum tint on steep blades facing slightly right, cool cobalt-teal on blades facing left\n        float warmSide = clamp(N.x * 0.75 + 0.35, 0.0, 1.0);\n        vec3 steepTop = mix(cSteepTop, cSteepWarm, warmSide * 0.78);\n        vec3 steepGrad = mix(cSteepTeal, steepTop, smoothstep(0.12, 0.72, hNorm));\n\n        vec3 baseFace = mix(steepGrad, openGrad, openFactor);\n\n        // Silky studio illumination + subtle satin sheen (never dull grey, never blown-out white)\n        float lightTerm = 0.54 + 0.48 * diff1 + 0.22 * diff2;\n        vec3 H = normalize(L1 + V);\n        float satinSpec = pow(max(dot(N, H), 0.0), 26.0);\n\n        col = baseFace * lightTerm;\n        col += vec3(0.82, 0.78, 1.0) * satinSpec * 0.22;\n\n        // Subtle warm copper-rose edge catch right along the beveled perimeter\n        float fresnel = pow(1.0 - ndotv, 3.8);\n        col += vec3(0.92, 0.55, 0.42) * fresnel * 0.24;\n\n        // Grounded convergence shadow deep near the bottom pivot\n        float bottomAO = smoothstep(-1.15, -0.05, vLocalPos.y);\n        col *= (0.28 + 0.72 * bottomAO);\n      } else {\n        // ---- SLEEK BRUSHED IRIDESCENT COPPER / MAGENTA / CYAN METALLIC RIM ----\n        vec3 R = reflect(-V, N);\n\n        // Multi-band metallic interference along the tall rim (matches the exact rainbow/copper bands in 00:00-00:07!)\n        float phase = vLocalPos.y * 0.62 + R.y * 0.55 + R.x * 0.35 + uBladeNorm * 0.18;\n        vec3 irid = prismMetal(phase);\n\n        // High-contrast dark-chrome vs bright-copper/magenta studio strip bands along the rim\n        float studioBand1 = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(vLocalPos.y * 3.6 + R.y * 2.8), 1.6);\n        float studioBand2 = exp(-pow((vLocalPos.y - 0.55) * 2.2, 2.0));\n\n        col = irid * studioBand1 * (0.62 + 0.55 * (diff1 + diff2 * 0.7));\n        col += vec3(1.0, 0.72, 0.52) * studioBand2 * 0.45;\n\n        // Crisp controlled metallic specular highlight (rich rose-silver, not clipped white)\n        vec3 H1 = normalize(L1 + V);\n        float rimSpec = pow(max(dot(N, H1), 0.0), 58.0);\n        col += vec3(1.0, 0.86, 0.82) * rimSpec * 0.58;\n\n        float bottomAO = smoothstep(-1.20, -0.10, vLocalPos.y);\n        col *= (0.25 + 0.75 * bottomAO);\n      }\n\n      // Clean studio contrast curve\n      col = col / (1.0 + col * 0.22);\n      gl_FragColor = vec4(col, 1.0);\n    }\n  `;\n\n  function compileShader(type, src) {\n    const sh = gl.createShader(type);\n    gl.shaderSource(sh, src);\n    gl.compileShader(sh);\n    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {\n      console.error(gl.getShaderInfoLog(sh));\n      return null;\n    }\n    return sh;\n  }\n\n  const prog = gl.createProgram();\n  const vs = compileShader(gl.VERTEX_SHADER, vsSource);\n  const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);\n  if (!vs || !fs) return;\n  gl.attachShader(prog, vs);\n  gl.attachShader(prog, fs);\n  gl.linkProgram(prog);\n  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;\n\n  // Long stadium blades so bottoms extend cleanly below the bottom viewport edge (matching 00:00->00:10!)\n  const geom = createPillGeometry(0.78, 3.10, 0.082, 32);\n\n  function createBuf(target, data) {\n    const b = gl.createBuffer();\n    gl.bindBuffer(target, b);\n    gl.bufferData(target, data, gl.STATIC_DRAW);\n    return b;\n  }\n\n  const posBuf = createBuf(gl.ARRAY_BUFFER, geom.positions);\n  const normBuf = createBuf(gl.ARRAY_BUFFER, geom.normals);\n  const uvBuf = createBuf(gl.ARRAY_BUFFER, geom.uvs);\n  const matBuf = createBuf(gl.ARRAY_BUFFER, geom.matIds);\n  const idxBuf = createBuf(gl.ELEMENT_ARRAY_BUFFER, geom.indices);\n\n  const aPos = gl.getAttribLocation(prog, 'aPos');\n  const aNormal = gl.getAttribLocation(prog, 'aNormal');\n  const aUv = gl.getAttribLocation(prog, 'aUv');\n  const aMatId = gl.getAttribLocation(prog, 'aMatId');\n\n  const uProj = gl.getUniformLocation(prog, 'uProj');\n  const uModel = gl.getUniformLocation(prog, 'uModel');\n  const uNormalMat = gl.getUniformLocation(prog, 'uNormalMat');\n  const uCamPos = gl.getUniformLocation(prog, 'uCamPos');\n  const uBladeNorm = gl.getUniformLocation(prog, 'uBladeNorm');\n\n  function mat4Perspective(fovRad, aspect, near, far) {\n    const f = 1.0 / Math.tan(fovRad * 0.5);\n    const nf = 1.0 / (near - far);\n    return new Float32Array([\n      f / aspect, 0, 0, 0,\n      0, f, 0, 0,\n      0, 0, (far + near) * nf, -1,\n      0, 0, 2 * far * near * nf, 0\n    ]);\n  }\n\n  function mat4Mul(a, b) {\n    const out = new Float32Array(16);\n    for (let col = 0; col < 4; col++) {\n      for (let row = 0; row < 4; row++) {\n        out[col * 4 + row] =\n          a[0 * 4 + row] * b[col * 4 + 0] +\n          a[1 * 4 + row] * b[col * 4 + 1] +\n          a[2 * 4 + row] * b[col * 4 + 2] +\n          a[3 * 4 + row] * b[col * 4 + 3];\n      }\n    }\n    return out;\n  }\n\n  function mat4Translate(x, y, z) {\n    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);\n  }\n\n  function mat4RotateZ(a) {\n    const c = Math.cos(a), s = Math.sin(a);\n    return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);\n  }\n\n  function mat4RotateY(a) {\n    const c = Math.cos(a), s = Math.sin(a);\n    return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);\n  }\n\n  function mat3FromMat4(m) {\n    return new Float32Array([m[0],m[1],m[2], m[4],m[5],m[6], m[8],m[9],m[10]]);\n  }\n\n  let pointerActive = false;\n  let pointerX = 0.0;\n  let smoothPtrX = 0.0;\n  let idleBlend = 1.0;\n  let lastMoveTime = 0;\n\n  canvas.addEventListener('pointermove', (e) => {\n    pointerActive = true;\n    lastMoveTime = performance.now();\n    pointerX = (e.clientX / window.innerWidth) * 2 - 1;\n  });\n\n  canvas.addEventListener('pointerleave', () => {\n    pointerActive = false;\n  });\n\n  // 11 blades matching the exact count & proportions in the video (5 left + 1 center + 5 right)\n  const BLADE_COUNT = 11;\n  const twists = new Float32Array(BLADE_COUNT);\n  const vels = new Float32Array(BLADE_COUNT);\n\n  function resize() {\n    const dpr = Math.min(window.devicePixelRatio || 1, 2);\n    canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));\n    canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));\n    gl.viewport(0, 0, canvas.width, canvas.height);\n  }\n  window.addEventListener('resize', resize);\n  resize();\n\n  gl.enable(gl.DEPTH_TEST);\n  gl.depthFunc(gl.LEQUAL);\n  gl.clearColor(0, 0, 0, 1);\n\n  const start = performance.now();\n  function render(now) {\n    const t = (now - start) * 0.001;\n    const isInteractive = pointerActive && (now - lastMoveTime < 3000);\n    idleBlend += ((isInteractive ? 0.0 : 1.0) - idleBlend) * 0.045;\n    smoothPtrX += (pointerX - smoothPtrX) * 0.09;\n\n    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);\n\n    const aspect = canvas.width / Math.max(1, canvas.height);\n    const camZ = aspect < 1.15 ? 5.65 : 4.75;\n    const proj = mat4Perspective(36 * Math.PI / 180, aspect, 0.1, 30.0);\n\n    gl.useProgram(prog);\n\n    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);\n    gl.enableVertexAttribArray(aPos);\n    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);\n\n    gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);\n    gl.enableVertexAttribArray(aNormal);\n    gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);\n\n    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);\n    gl.enableVertexAttribArray(aUv);\n    gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);\n\n    gl.bindBuffer(gl.ARRAY_BUFFER, matBuf);\n    gl.enableVertexAttribArray(aMatId);\n    gl.vertexAttribPointer(aMatId, 1, gl.FLOAT, false, 0, 0);\n\n    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);\n\n    gl.uniformMatrix4fv(uProj, false, proj);\n    gl.uniform3f(uCamPos, 0.0, 0.0, camZ);\n\n    // Pivot placed below the bottom edge so pill bases sweep cleanly off-screen & top caps reach ~60% height!\n    const baseView = mat4Translate(0.0, -2.02, -camZ);\n\n    // Subtle idle sweeping focus point (oscillates near center in 00:00->00:05, sweeps wide with cursor in 00:06->00:09!)\n    const idleFocus = Math.sin(t * 1.15) * 0.18;\n    const focusX = smoothPtrX * 0.95 * (1.0 - idleBlend) + idleFocus * idleBlend;\n\n    for (let i = 0; i < BLADE_COUNT; i++) {\n      const normIdx = (i / (BLADE_COUNT - 1)) * 2 - 1; // -1 (left) to +1 (right)\n      const fanAngle = -normIdx * 1.24; // ~ -71 deg to +71 deg\n\n      // Relative offset from the active wave crest:\n      // At delta == 0: blade is edge-on (PI/2 = 90 deg) showing its fiery metallic rim!\n      // Away from crest: blades smoothly open into overlapping shingle cards facing the viewer!\n      const delta = normIdx - focusX;\n      const openCurve = Math.PI * 0.5 - Math.atan(Math.abs(delta) * 1.65) * 0.82;\n      const sign = delta >= 0 ? 1 : -1;\n      // Smooth continuous sign transition right across the edge-on crest (PI/2 == -PI/2 visually for symmetric slab,\n      // so we keep twist continuous around +PI/2!)\n      const targetTwist = Math.PI * 0.5 - Math.atan(delta * 1.75) * 0.82;\n\n      const force = (targetTwist - twists[i]) * 0.10;\n      vels[i] = (vels[i] + force) * 0.78;\n      twists[i] += vels[i];\n\n      // Clean shingle Z-stacking so overlapping open blades never interpenetrate!\n      const shingleZ = -Math.abs(delta) * 0.14 - i * 0.008 * Math.sign(focusX || 0.01);\n\n      let m = baseView;\n      m = mat4Mul(m, mat4Translate(0, 0, shingleZ));\n      m = mat4Mul(m, mat4RotateZ(fanAngle));\n      m = mat4Mul(m, mat4Translate(0, 1.08, 0));\n      m = mat4Mul(m, mat4RotateY(twists[i]));\n\n      gl.uniformMatrix4fv(uModel, false, m);\n      gl.uniformMatrix3fv(uNormalMat, false, mat3FromMat4(m));\n      gl.uniform1f(uBladeNorm, normIdx);\n\n      gl.drawElements(gl.TRIANGLES, geom.indices.length, gl.UNSIGNED_SHORT, 0);\n    }\n\n    requestAnimationFrame(render);\n  }\n\n  requestAnimationFrame(render);\n})();\n</script>\n</body>\n</html>\n",
+    "controlParameterSet": {
+      "speeds": {
+        "animationSpeed": {
+          "label": "MASTER ANIMATION SPEED",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "autoPlay": {
+          "label": "AUTO-PLAY / CONTINUOUS MOTION",
+          "value": true,
+          "defaultValue": true,
+          "type": "toggle"
+        },
+        "reverseDirection": {
+          "label": "REVERSE MOTION DIRECTION",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "autoDrive": {
+          "label": "AUTO-ORBIT / AUTO-SCROLL DRIVE",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "dragSensitivity": {
+          "label": "POINTER DRAG SENSITIVITY",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "motionSmoothing": {
+          "label": "INERTIA / DAMPING FACTOR",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "componentSpeeds": []
+      },
+      "effects": {
+        "scale": {
+          "label": "STAGE SCALE / ZOOM",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2.2,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "perspective": {
+          "label": "3D PERSPECTIVE DEPTH",
+          "value": 900,
+          "defaultValue": 900,
+          "min": 200,
+          "max": 2400,
+          "step": 25,
+          "unit": "px"
+        },
+        "tiltX": {
+          "label": "3D STAGE TILT X",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "tiltY": {
+          "label": "3D STAGE TILT Y",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "rotateZ": {
+          "label": "STAGE ROTATION Z",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "blur": {
+          "label": "OPTICAL GAUSSIAN BLUR",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "unit": "px"
+        },
+        "glowIntensity": {
+          "label": "BLOOM / DROP-GLOW STRENGTH",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "px"
+        },
+        "glowColor": {
+          "label": "BLOOM GLOW COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "liquidDistortion": {
+          "label": "LIQUID SVG TURBULENCE WARP",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 1,
+          "unit": ""
+        },
+        "liquidFrequency": {
+          "label": "TURBULENCE WAVE FREQUENCY",
+          "value": 0.015,
+          "defaultValue": 0.015,
+          "min": 0.002,
+          "max": 0.06,
+          "step": 0.002,
+          "unit": ""
+        },
+        "vignette": {
+          "label": "STUDIO RADIAL VIGNETTE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 90,
+          "step": 2,
+          "unit": "%"
+        },
+        "componentEffects": []
+      },
+      "colours": {
+        "backgroundColor": {
+          "label": "STAGE BACKGROUND COLOUR",
+          "value": "#000000",
+          "defaultValue": "#000000",
+          "type": "color"
+        },
+        "hueRotate": {
+          "label": "HUE SHIFT ANGLE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "saturate": {
+          "label": "COLOUR SATURATION",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 0,
+          "max": 300,
+          "step": 5,
+          "unit": "%"
+        },
+        "brightness": {
+          "label": "EXPOSURE BRIGHTNESS",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "contrast": {
+          "label": "TONAL CONTRAST",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "invert": {
+          "label": "INVERT / NEGATIVE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "sepia": {
+          "label": "WARM SEPIA FILTER",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "tintColor": {
+          "label": "OVERLAY TINT COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "tintOpacity": {
+          "label": "OVERLAY TINT OPACITY",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 85,
+          "step": 5,
+          "unit": "%"
+        },
+        "hexColorParams": [
+          {
+            "key": "hex_1",
+            "label": "PRIMARY SURFACE HEX",
+            "value": "#000000",
+            "defaultValue": "#000000",
+            "rawHex": "#000000"
+          }
+        ],
+        "shaderColorParams": [
+          {
+            "key": "vec3_a",
+            "varName": "a",
+            "label": "SHADER A",
+            "value": "#8f7a8f",
+            "defaultValue": "#8f7a8f",
+            "rawMatch": "vec3 a = vec3(0.56, 0.48, 0.56)"
+          },
+          {
+            "key": "vec3_b",
+            "varName": "b",
+            "label": "SHADER B",
+            "value": "#756b70",
+            "defaultValue": "#756b70",
+            "rawMatch": "vec3 b = vec3(0.46, 0.42, 0.44)"
+          },
+          {
+            "key": "vec3_c",
+            "varName": "c",
+            "label": "SHADER C",
+            "value": "#ffffff",
+            "defaultValue": "#ffffff",
+            "rawMatch": "vec3 c = vec3(1.00, 1.00, 1.00)"
+          },
+          {
+            "key": "vec3_d",
+            "varName": "d",
+            "label": "SHADER D",
+            "value": "#053d85",
+            "defaultValue": "#053d85",
+            "rawMatch": "vec3 d = vec3(0.02, 0.24, 0.52)"
+          },
+          {
+            "key": "vec3_cLavender",
+            "varName": "cLavender",
+            "label": "SHADER C LAVENDER",
+            "value": "#ad9eff",
+            "defaultValue": "#ad9eff",
+            "rawMatch": "vec3 cLavender  = vec3(0.68, 0.62, 1.00)"
+          },
+          {
+            "key": "vec3_cPeriwinkle",
+            "varName": "cPeriwinkle",
+            "label": "SHADER C PERIWINKLE",
+            "value": "#757af5",
+            "defaultValue": "#757af5",
+            "rawMatch": "vec3 cPeriwinkle = vec3(0.46, 0.48, 0.96)"
+          },
+          {
+            "key": "vec3_cRoyalIndigo",
+            "varName": "cRoyalIndigo",
+            "label": "SHADER C ROYAL INDIGO",
+            "value": "#2e248f",
+            "defaultValue": "#2e248f",
+            "rawMatch": "vec3 cRoyalIndigo = vec3(0.18, 0.14, 0.56)"
+          },
+          {
+            "key": "vec3_cTealCyan",
+            "varName": "cTealCyan",
+            "label": "SHADER C TEAL CYAN",
+            "value": "#2e8fc2",
+            "defaultValue": "#2e8fc2",
+            "rawMatch": "vec3 cTealCyan  = vec3(0.18, 0.56, 0.76)"
+          }
+        ]
+      },
+      "htmlProperties": {
+        "documentTitle": {
+          "label": "HTML <TITLE> PROPERTY",
+          "value": "Asset 28 — 3D Iridescent Kinetic Metallic Pill Fan",
+          "defaultValue": "Asset 28 — 3D Iridescent Kinetic Metallic Pill Fan",
+          "type": "text"
+        },
+        "bodyId": {
+          "label": "BODY [ID] ATTRIBUTE",
+          "value": "assets-asset-28",
+          "defaultValue": "assets-asset-28",
+          "type": "text"
+        },
+        "bodyClass": {
+          "label": "BODY [CLASS] ATTRIBUTE",
+          "value": "",
+          "defaultValue": "",
+          "type": "text"
+        },
+        "bodyDir": {
+          "label": "HTML [DIR] DIRECTION",
+          "value": "ltr",
+          "defaultValue": "ltr",
+          "options": [
+            "ltr",
+            "rtl"
+          ]
+        },
+        "dataTheme": {
+          "label": "BODY [DATA-THEME] ATTRIBUTE",
+          "value": "dark-carbon",
+          "defaultValue": "dark-carbon",
+          "type": "text"
+        },
+        "fontFamily": {
+          "label": "COMPONENT FONT-FAMILY",
+          "value": "Inter, system-ui, sans-serif",
+          "defaultValue": "Inter, system-ui, sans-serif",
+          "options": [
+            "Inter, system-ui, sans-serif",
+            "monospace",
+            "sans-serif"
+          ]
+        },
+        "cursor": {
+          "label": "STAGE [STYLE.CURSOR]",
+          "value": "grab",
+          "defaultValue": "grab",
+          "options": [
+            "default",
+            "grab",
+            "pointer",
+            "crosshair",
+            "none"
+          ]
+        },
+        "overflow": {
+          "label": "BODY [STYLE.OVERFLOW]",
+          "value": "hidden",
+          "defaultValue": "hidden",
+          "options": [
+            "hidden",
+            "visible",
+            "auto"
+          ]
+        },
+        "opacity": {
+          "label": "BODY [STYLE.OPACITY]",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 1,
+          "step": 0.05
+        },
+        "padding": {
+          "label": "BODY [STYLE.PADDING]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 64,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderRadius": {
+          "label": "STAGE [STYLE.BORDER-RADIUS]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderWidth": {
+          "label": "STAGE [STYLE.BORDER-WIDTH]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 16,
+          "step": 1,
+          "unit": "px"
+        },
+        "borderColor": {
+          "label": "STAGE [STYLE.BORDER-COLOR]",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "stageWidth": {
+          "label": "STAGE [STYLE.WIDTH]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "stageHeight": {
+          "label": "STAGE [STYLE.HEIGHT]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "mixBlendMode": {
+          "label": "STAGE [STYLE.MIX-BLEND-MODE]",
+          "value": "normal",
+          "defaultValue": "normal",
+          "options": [
+            "normal",
+            "screen",
+            "lighten",
+            "multiply",
+            "difference",
+            "exclusion",
+            "overlay"
+          ]
+        },
+        "domElements": [],
+        "cssRuleParams": [],
+        "stringParams": [],
+        "imageSlots": []
+      }
+    }
+  },
+  {
+    "id": "assets__asset-29",
+    "section": "assets",
+    "name": "asset 29",
+    "rawTitle": "Asset 29 — 3D Glossy Tech Logo Spheres Gravity Cluster",
+    "displayTitle": "Asset 29 — 3D Glossy Tech Logo Spheres Gravity Cluster",
+    "folderPath": "designs/assets/asset 29/",
+    "htmlPath": "designs/assets/asset 29/index.html",
+    "videoPath": "",
+    "engine": "CANVAS 2D",
+    "hasImages": false,
+    "hasBlueDefault": false,
+    "defaultBgColor": "#000000",
+    "htmlSource": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Asset 29 — 3D Glossy Tech Logo Spheres Gravity Cluster</title>\n<style>\n  *, *::before, *::after {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n  }\n\n  html, body {\n    width: 100%;\n    height: 100%;\n    overflow: hidden;\n    background: #000000;\n    user-select: none;\n    -webkit-font-smoothing: antialiased;\n  }\n\n  canvas {\n    display: block;\n    width: 100vw;\n    height: 100vh;\n    cursor: pointer;\n  }\n</style>\n</head>\n<body>\n<canvas id=\"glCanvas\"></canvas>\n\n<script>\n(() => {\n  const canvas = document.getElementById('glCanvas');\n  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }) ||\n             canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });\n  if (!gl) return;\n\n  // ---------------------------------------------------------------------------\n  // 1. Build 2048x2048 Brand Albedo Texture Atlas (4x4 cells, 512x512 each)\n  // Mapped onto REAL 3D WebGL UV spheres so logos curve spherically in 3D!\n  // ---------------------------------------------------------------------------\n  const ATLAS_SIZE = 2048;\n  const CELL = 512;\n  const atlasCanvas = document.createElement('canvas');\n  atlasCanvas.width = ATLAS_SIZE;\n  atlasCanvas.height = ATLAS_SIZE;\n  const actx = atlasCanvas.getContext('2d');\n\n  const BRANDS = [\n    // 0: Google\n    { bg: '#f7f8fa', draw: (g, s) => {\n      const r = s * 0.25, lw = s * 0.115;\n      g.lineWidth = lw; g.lineCap = 'butt';\n      g.strokeStyle = '#ea4335'; g.beginPath(); g.arc(0, 0, r, -Math.PI * 0.82, -Math.PI * 0.18); g.stroke();\n      g.strokeStyle = '#fbbc05'; g.beginPath(); g.arc(0, 0, r, Math.PI * 0.78, Math.PI * 1.22); g.stroke();\n      g.strokeStyle = '#34a853'; g.beginPath(); g.arc(0, 0, r, Math.PI * 0.16, Math.PI * 0.82); g.stroke();\n      g.strokeStyle = '#4285f4'; g.beginPath(); g.arc(0, 0, r, -Math.PI * 0.04, Math.PI * 0.22); g.stroke();\n      g.fillStyle = '#4285f4'; g.fillRect(-s * 0.01, -lw * 0.48, r + lw * 0.48, lw * 0.96);\n    }},\n    // 1: Apple\n    { bg: '#f4f5f8', draw: (g, s) => {\n      const r = s * 0.46;\n      g.fillStyle = '#101114';\n      g.beginPath();\n      g.moveTo(0, -r * 0.24);\n      g.bezierCurveTo(r * 0.18, -r * 0.37, r * 0.35, -r * 0.29, r * 0.39, -r * 0.15);\n      g.bezierCurveTo(r * 0.23, -r * 0.09, r * 0.23, r * 0.13, r * 0.40, r * 0.19);\n      g.bezierCurveTo(r * 0.34, r * 0.40, r * 0.19, r * 0.50, r * 0.07, r * 0.44);\n      g.bezierCurveTo(0, r * 0.41, -r * 0.04, r * 0.41, -r * 0.08, r * 0.44);\n      g.bezierCurveTo(-r * 0.23, r * 0.50, -r * 0.38, r * 0.35, -r * 0.42, r * 0.08);\n      g.bezierCurveTo(-r * 0.46, -r * 0.21, -r * 0.23, -r * 0.38, 0, -r * 0.24);\n      g.closePath();\n      g.fill();\n      g.beginPath();\n      g.ellipse(r * 0.08, -r * 0.41, r * 0.13, r * 0.07, -0.75, 0, Math.PI * 2);\n      g.fill();\n    }},\n    // 2: Meta\n    { bg: '#f7f8fb', draw: (g, s) => {\n      const r = s * 0.46;\n      g.strokeStyle = '#0668e1';\n      g.lineWidth = r * 0.15;\n      g.lineCap = 'round';\n      g.beginPath();\n      g.moveTo(0, 0);\n      g.bezierCurveTo(-r * 0.21, -r * 0.40, -r * 0.60, -r * 0.20, -r * 0.54, r * 0.13);\n      g.bezierCurveTo(-r * 0.50, r * 0.40, -r * 0.21, r * 0.34, 0, 0);\n      g.bezierCurveTo(r * 0.21, -r * 0.34, r * 0.50, -r * 0.40, r * 0.54, -r * 0.09);\n      g.bezierCurveTo(r * 0.60, r * 0.26, r * 0.23, r * 0.40, 0, 0);\n      g.stroke();\n    }},\n    // 3: Netflix\n    { bg: '#0c0c0f', draw: (g, s) => {\n      const r = s * 0.46, w = r * 0.17, h = r * 0.90;\n      const xL = -r * 0.30, xR = r * 0.30 - w;\n      g.fillStyle = '#b20710';\n      g.fillRect(xL, -h * 0.5, w, h);\n      g.fillRect(xR, -h * 0.5, w, h);\n      g.fillStyle = '#e50914';\n      g.beginPath();\n      g.moveTo(xL, -h * 0.5); g.lineTo(xL + w, -h * 0.5);\n      g.lineTo(xR + w, h * 0.5); g.lineTo(xR, h * 0.5);\n      g.closePath(); g.fill();\n    }},\n    // 4: Amazon\n    { bg: '#f58216', draw: (g, s) => {\n      const r = s * 0.46;\n      g.strokeStyle = '#ffffff';\n      g.lineWidth = r * 0.12;\n      g.lineCap = 'round';\n      g.beginPath();\n      g.moveTo(-r * 0.46, -r * 0.02);\n      g.quadraticCurveTo(0, r * 0.34, r * 0.44, -r * 0.04);\n      g.stroke();\n      g.fillStyle = '#ffffff';\n      g.beginPath();\n      g.moveTo(r * 0.50, -r * 0.08);\n      g.lineTo(r * 0.28, -r * 0.13);\n      g.lineTo(r * 0.42, r * 0.11);\n      g.closePath(); g.fill();\n    }},\n    // 5: Tesla\n    { bg: '#dc1f2e', draw: (g, s) => {\n      const r = s * 0.46;\n      g.fillStyle = '#ffffff';\n      g.beginPath();\n      g.moveTo(-r * 0.50, -r * 0.26);\n      g.quadraticCurveTo(0, -r * 0.41, r * 0.50, -r * 0.26);\n      g.lineTo(r * 0.43, -r * 0.17);\n      g.quadraticCurveTo(0, -r * 0.30, -r * 0.43, -r * 0.17);\n      g.closePath(); g.fill();\n      g.beginPath();\n      g.moveTo(-r * 0.13, -r * 0.22);\n      g.lineTo(r * 0.13, -r * 0.22);\n      g.lineTo(0, r * 0.52);\n      g.closePath(); g.fill();\n    }},\n    // 6: Microsoft\n    { bg: '#f6f7fa', draw: (g, s) => {\n      const r = s * 0.46, sz = r * 0.37, gap = r * 0.065;\n      g.fillStyle = '#f25022'; g.fillRect(-sz - gap * 0.5, -sz - gap * 0.5, sz, sz);\n      g.fillStyle = '#7fba00'; g.fillRect(gap * 0.5, -sz - gap * 0.5, sz, sz);\n      g.fillStyle = '#00a4ef'; g.fillRect(-sz - gap * 0.5, gap * 0.5, sz, sz);\n      g.fillStyle = '#ffb900'; g.fillRect(gap * 0.5, gap * 0.5, sz, sz);\n    }},\n    // 7: Spotify\n    { bg: '#1ed760', draw: (g, s) => {\n      const r = s * 0.46;\n      g.strokeStyle = '#ffffff';\n      g.lineCap = 'round';\n      const arcs = [\n        { y: -r * 0.14, rad: r * 0.60, lw: r * 0.105, a1: -Math.PI * 0.72, a2: -Math.PI * 0.26 },\n        { y: r * 0.07, rad: r * 0.48, lw: r * 0.090, a1: -Math.PI * 0.71, a2: -Math.PI * 0.27 },\n        { y: r * 0.26, rad: r * 0.36, lw: r * 0.078, a1: -Math.PI * 0.70, a2: -Math.PI * 0.28 }\n      ];\n      for (const a of arcs) {\n        g.lineWidth = a.lw;\n        g.beginPath();\n        g.arc(0, a.y + a.rad * 0.68, a.rad, a.a1, a.a2);\n        g.stroke();\n      }\n    }},\n    // 8: NVIDIA\n    { bg: '#76b900', draw: (g, s) => {\n      const r = s * 0.46;\n      g.strokeStyle = '#ffffff';\n      g.lineWidth = r * 0.085;\n      g.lineCap = 'round';\n      g.beginPath(); g.arc(0, -r * 0.08, r * 0.31, Math.PI * 0.8, Math.PI * 2.15); g.stroke();\n      g.beginPath(); g.arc(0, -r * 0.08, r * 0.17, Math.PI * 1.0, Math.PI * 2.4); g.stroke();\n      g.fillStyle = '#ffffff';\n      g.font = `900 ${Math.round(r * 0.22)}px system-ui, -apple-system, sans-serif`;\n      g.textAlign = 'center'; g.textBaseline = 'middle';\n      g.fillText('NVIDIA', 0, r * 0.40);\n    }},\n    // 9: Samsung\n    { bg: '#0c0d11', draw: (g, s) => {\n      const r = s * 0.46;\n      g.fillStyle = '#ffffff';\n      g.font = `800 ${Math.round(r * 0.27)}px system-ui, -apple-system, sans-serif`;\n      g.textAlign = 'center'; g.textBaseline = 'middle';\n      g.fillText('SAMSUNG', 0, 0);\n    }},\n    // 10: Claude / Anthropic\n    { bg: '#d97757', draw: (g, s) => {\n      const r = s * 0.46;\n      g.strokeStyle = '#ffffff';\n      g.lineCap = 'round';\n      for (let i = 0; i < 11; i++) {\n        const ang = (i / 11) * Math.PI * 2 + 0.14;\n        const len = r * (0.48 + 0.07 * Math.sin(i * 2.3));\n        g.lineWidth = r * 0.082;\n        g.beginPath();\n        g.moveTo(Math.cos(ang) * r * 0.10, Math.sin(ang) * r * 0.10);\n        g.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);\n        g.stroke();\n      }\n    }},\n    // 11: Phantom / Lilac Ghost\n    { bg: '#9b82f3', draw: (g, s) => {\n      const r = s * 0.46;\n      g.fillStyle = '#ffffff';\n      g.beginPath();\n      g.arc(0, -r * 0.06, r * 0.36, Math.PI, 0);\n      g.lineTo(r * 0.36, r * 0.34);\n      g.quadraticCurveTo(r * 0.18, r * 0.20, 0, r * 0.34);\n      g.quadraticCurveTo(-r * 0.18, r * 0.20, -r * 0.36, r * 0.34);\n      g.closePath(); g.fill();\n      g.fillStyle = '#7356d6';\n      g.beginPath();\n      g.arc(-r * 0.11, -r * 0.06, r * 0.055, 0, Math.PI * 2);\n      g.arc(r * 0.11, -r * 0.06, r * 0.055, 0, Math.PI * 2);\n      g.fill();\n    }},\n    // 12: Gold Slanted Bars\n    { bg: '#f2c12e', draw: (g, s) => {\n      const r = s * 0.46;\n      g.fillStyle = '#12110e';\n      const bars = [-0.33, -0.11, 0.11, 0.33];\n      for (let i = 0; i < bars.length; i++) {\n        g.save();\n        g.translate(bars[i] * r, 0);\n        g.transform(1, 0, -0.22, 1, 0, 0);\n        g.fillRect(-r * 0.072, -r * 0.40, r * 0.144, r * 0.80);\n        g.restore();\n      }\n    }}\n  ];\n\n  for (let idx = 0; idx < BRANDS.length; idx++) {\n    const col = idx % 4;\n    const row = Math.floor(idx / 4);\n    const ox = col * CELL;\n    const oy = row * CELL;\n    actx.save();\n    actx.beginPath();\n    actx.rect(ox, oy, CELL, CELL);\n    actx.clip();\n    actx.fillStyle = BRANDS[idx].bg;\n    actx.fillRect(ox, oy, CELL, CELL);\n    actx.translate(ox + CELL * 0.5, oy + CELL * 0.5);\n    BRANDS[idx].draw(actx, CELL);\n    actx.restore();\n  }\n\n  const tex = gl.createTexture();\n  gl.bindTexture(gl.TEXTURE_2D, tex);\n  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);\n  gl.generateMipmap(gl.TEXTURE_2D);\n  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);\n  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);\n  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);\n  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);\n\n  // ---------------------------------------------------------------------------\n  // 2. Unit UV Sphere Mesh (36x26 segments for silky smooth specular highlights)\n  // ---------------------------------------------------------------------------\n  function createSphereMesh(latBands, lonBands) {\n    const pos = [];\n    const indices = [];\n    for (let lat = 0; lat <= latBands; lat++) {\n      const theta = (lat * Math.PI) / latBands;\n      const sinT = Math.sin(theta);\n      const cosT = Math.cos(theta);\n      for (let lon = 0; lon <= lonBands; lon++) {\n        const phi = (lon * 2 * Math.PI) / lonBands;\n        const nx = sinT * Math.sin(phi);\n        const ny = cosT;\n        const nz = sinT * Math.cos(phi);\n        pos.push(nx, ny, nz);\n      }\n    }\n    for (let lat = 0; lat < latBands; lat++) {\n      for (let lon = 0; lon < lonBands; lon++) {\n        const a = lat * (lonBands + 1) + lon;\n        const b = a + lonBands + 1;\n        indices.push(a, b, a + 1, b, b + 1, a + 1);\n      }\n    }\n    return {\n      positions: new Float32Array(pos),\n      indices: new Uint16Array(indices)\n    };\n  }\n\n  const sphereMesh = createSphereMesh(28, 36);\n  const posBuf = gl.createBuffer();\n  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);\n  gl.bufferData(gl.ARRAY_BUFFER, sphereMesh.positions, gl.STATIC_DRAW);\n\n  const idxBuf = gl.createBuffer();\n  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);\n  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sphereMesh.indices, gl.STATIC_DRAW);\n\n  // ---------------------------------------------------------------------------\n  // 3. PBR Glossy Clearcoat Billiard-Sphere Shader with Spherical Decal Mapping\n  // ---------------------------------------------------------------------------\n  const vsSource = `\n    attribute vec3 aNormal;\n\n    uniform mat4 uProj;\n    uniform vec3 uCenter;\n    uniform float uRadius;\n    uniform mat3 uRot;\n\n    varying vec3 vWorldPos;\n    varying vec3 vWorldNormal;\n    varying vec3 vLocalNormal;\n\n    void main() {\n      vLocalNormal = aNormal;\n      vWorldNormal = normalize(uRot * aNormal);\n      vec3 worldPos = uCenter + vWorldNormal * uRadius;\n      vWorldPos = worldPos;\n      gl_Position = uProj * vec4(worldPos, 1.0);\n    }\n  `;\n\n  const fsSource = `\n    precision highp float;\n\n    uniform sampler2D uAtlas;\n    uniform vec2 uCellOffset;\n    uniform vec3 uCamPos;\n    uniform float uClusterAO;\n\n    varying vec3 vWorldPos;\n    varying vec3 vWorldNormal;\n    varying vec3 vLocalNormal;\n\n    void main() {\n      vec3 N = normalize(vWorldNormal);\n      vec3 V = normalize(uCamPos - vWorldPos);\n      vec3 L = normalize(vLocalNormal);\n\n      // Map front hemisphere (+Z local) cleanly onto the 512x512 brand cell with zero pole pinch!\n      // Back hemisphere inherits the sphere's solid base color from cell border.\n      vec2 decalUv;\n      if (L.z > -0.15) {\n        // Spherical azimuthal equidistant-like projection so logos wrap authentically around the 3D ball!\n        float rProj = acos(clamp(L.z, -1.0, 1.0)) / 1.48;\n        float lenXY = max(length(L.xy), 1e-4);\n        vec2 dirXY = L.xy / lenXY;\n        vec2 localUv = vec2(0.5, 0.5) + vec2(dirXY.x, -dirXY.y) * min(rProj * 0.44, 0.47);\n        decalUv = clamp(localUv, 0.02, 0.98);\n      } else {\n        decalUv = vec2(0.03, 0.03);\n      }\n\n      vec2 atlasUv = uCellOffset + decalUv * 0.25;\n      vec3 albedo = texture2D(uAtlas, atlasUv).rgb;\n\n      // Studio 3-point PBR illumination\n      vec3 keyDir  = normalize(vec3(-0.42, 0.62, 0.76));\n      vec3 fillDir = normalize(vec3(0.65, -0.25, 0.68));\n      vec3 rimDir  = normalize(vec3(0.0, 0.85, -0.52));\n\n      float diffKey  = max(dot(N, keyDir), 0.0);\n      float diffFill = max(dot(N, fillDir), 0.0);\n\n      // Smooth wrap diffuse + cluster ambient occlusion (interior balls sit in rich deep shadow!)\n      float wrapDiff = 0.26 + 0.72 * diffKey + 0.18 * diffFill;\n      vec3 col = albedo * wrapDiff * uClusterAO;\n\n      // High-gloss clearcoat reflection (sharp studio softbox window reflection like 00:00 Netflix/Samsung balls!)\n      vec3 R = reflect(-V, N);\n      float ndotv = clamp(dot(N, V), 0.0, 1.0);\n      float fresnel = 0.04 + 0.92 * pow(1.0 - ndotv, 4.5);\n\n      // Main upper-left curved rectangular studio softbox in reflection space\n      vec2 boxUv = vec2(R.x + 0.36, R.y - 0.46);\n      float softbox1 = smoothstep(0.32, 0.24, abs(boxUv.x)) * smoothstep(0.24, 0.16, abs(boxUv.y)) * step(0.0, R.z);\n      // Secondary softer overhead strip\n      float softbox2 = exp(-pow((R.x - 0.38) * 3.8, 2.0) - pow((R.y - 0.32) * 4.5, 2.0)) * step(0.0, R.z);\n      // Subtle floor/side rim reflection\n      float envRim = pow(1.0 - ndotv, 3.5) * (0.35 + 0.65 * max(N.y, 0.0));\n\n      vec3 H = normalize(keyDir + V);\n      float tightSpec = pow(max(dot(N, H), 0.0), 96.0);\n\n      vec3 coatRefl = vec3(1.0) * (softbox1 * 0.72 + tightSpec * 0.55 + softbox2 * 0.22 + envRim * 0.28);\n      col += coatRefl * (0.38 + 0.62 * fresnel) * (0.55 + 0.45 * uClusterAO);\n\n      gl_FragColor = vec4(col, 1.0);\n    }\n  `;\n\n  function compileShader(type, src) {\n    const sh = gl.createShader(type);\n    gl.shaderSource(sh, src);\n    gl.compileShader(sh);\n    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {\n      console.error(gl.getShaderInfoLog(sh));\n      return null;\n    }\n    return sh;\n  }\n\n  const prog = gl.createProgram();\n  const vs = compileShader(gl.VERTEX_SHADER, vsSource);\n  const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);\n  if (!vs || !fs) return;\n  gl.attachShader(prog, vs);\n  gl.attachShader(prog, fs);\n  gl.linkProgram(prog);\n  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;\n\n  const aNormal = gl.getAttribLocation(prog, 'aNormal');\n  const uProj = gl.getUniformLocation(prog, 'uProj');\n  const uCenter = gl.getUniformLocation(prog, 'uCenter');\n  const uRadius = gl.getUniformLocation(prog, 'uRadius');\n  const uRot = gl.getUniformLocation(prog, 'uRot');\n  const uAtlas = gl.getUniformLocation(prog, 'uAtlas');\n  const uCellOffset = gl.getUniformLocation(prog, 'uCellOffset');\n  const uCamPos = gl.getUniformLocation(prog, 'uCamPos');\n  const uClusterAO = gl.getUniformLocation(prog, 'uClusterAO');\n\n  // ---------------------------------------------------------------------------\n  // 4. 48 Uniform-Radius 3D Spheres + Central Gravity + 3D Cursor Collider\n  // ---------------------------------------------------------------------------\n  const COUNT = 48;\n  const RADIUS = 0.46;\n  const spheres = [];\n\n  let seed = 29122026;\n  function rand() {\n    seed = (seed * 1664525 + 1013904223) >>> 0;\n    return seed / 4294967296;\n  }\n\n  const brandOrder = [\n    0, 0, 0, 0, 0, 0, // Google\n    1, 1, 1, 1,       // Apple\n    2, 2, 2, 2, 2,    // Meta\n    3, 3, 3, 3,       // Netflix\n    4, 4, 4, 4,       // Amazon\n    5, 5, 5, 5,       // Tesla\n    6, 6, 6, 6,       // Microsoft\n    7, 7, 7, 7,       // Spotify\n    8, 8, 8, 8,       // NVIDIA\n    9, 9, 9,          // Samsung\n    10, 10, 10, 10,   // Claude\n    11, 11,           // Ghost\n    12, 12            // Gold M\n  ];\n\n  for (let i = 0; i < COUNT; i++) {\n    const theta = rand() * Math.PI * 2;\n    const phi = Math.acos(2 * rand() - 1);\n    // Start in an energetic wide scatter (like 00:00!) that gravitates into the tight 3D cluster\n    const dist = 2.6 + rand() * 3.8;\n    const bIdx = brandOrder[i % brandOrder.length];\n    spheres.push({\n      x: Math.sin(phi) * Math.cos(theta) * dist * 1.25,\n      y: Math.sin(phi) * Math.sin(theta) * dist * 0.95,\n      z: Math.cos(phi) * dist * 0.85,\n      vx: (rand() - 0.5) * 0.08,\n      vy: (rand() - 0.5) * 0.08,\n      vz: (rand() - 0.5) * 0.08,\n      yaw: (rand() - 0.5) * 0.75,\n      pitch: (rand() - 0.5) * 0.65,\n      roll: (rand() - 0.5) * 0.45,\n      vyaw: 0,\n      vpitch: 0,\n      vroll: 0,\n      cellX: (bIdx % 4) * 0.25,\n      cellY: Math.floor(bIdx / 4) * 0.25\n    });\n  }\n\n  function eulerToMat3(yaw, pitch, roll) {\n    const cy = Math.cos(yaw), sy = Math.sin(yaw);\n    const cp = Math.cos(pitch), sp = Math.sin(pitch);\n    const cr = Math.cos(roll), sr = Math.sin(roll);\n    // Ry(yaw) * Rx(pitch) * Rz(roll)\n    return new Float32Array([\n      cy * cr + sy * sp * sr,  cp * sr, -sy * cr + cy * sp * sr,\n      -cy * sr + sy * sp * cr, cp * cr,  sy * sr + cy * sp * cr,\n      sy * cp,                -sp,       cy * cp\n    ]);\n  }\n\n  function mat4Perspective(fovRad, aspect, near, far) {\n    const f = 1.0 / Math.tan(fovRad * 0.5);\n    const nf = 1.0 / (near - far);\n    return new Float32Array([\n      f / aspect, 0, 0, 0,\n      0, f, 0, 0,\n      0, 0, (far + near) * nf, -1,\n      0, 0, 2 * far * near * nf, 0\n    ]);\n  }\n\n  const CAM_Z = 9.8;\n  const FOV = 38 * Math.PI / 180;\n\n  // Invisible 3D collider sphere tracking pointer (carves into the cluster like 00:03-00:04!)\n  const pointer = { active: false, wx: 0, wy: 0 };\n\n  function updatePointerWorld(e) {\n    const aspect = canvas.width / Math.max(1, canvas.height);\n    const ndcX = (e.clientX / window.innerWidth) * 2 - 1;\n    const ndcY = 1 - (e.clientY / window.innerHeight) * 2;\n    const halfH = Math.tan(FOV * 0.5) * CAM_Z;\n    pointer.wx = ndcX * halfH * aspect;\n    pointer.wy = ndcY * halfH;\n    pointer.active = true;\n  }\n\n  canvas.addEventListener('pointermove', updatePointerWorld);\n  canvas.addEventListener('pointerleave', () => { pointer.active = false; });\n  canvas.addEventListener('pointerdown', (e) => {\n    updatePointerWorld(e);\n    // Playful radial scatter burst on click, then central gravity pulls them back together!\n    for (let i = 0; i < spheres.length; i++) {\n      const s = spheres[i];\n      const dx = s.x - pointer.wx * 0.5;\n      const dy = s.y - pointer.wy * 0.5;\n      const dz = s.z;\n      const d = Math.hypot(dx, dy, dz) || 1;\n      const imp = 0.22 + Math.random() * 0.18;\n      s.vx += (dx / d) * imp;\n      s.vy += (dy / d) * imp;\n      s.vz += (dz / d) * imp;\n      s.vyaw += (Math.random() - 0.5) * 0.14;\n      s.vpitch += (Math.random() - 0.5) * 0.14;\n    }\n  });\n\n  function stepPhysics() {\n    const gravity = 0.0068;\n    const damping = 0.935;\n\n    for (let i = 0; i < spheres.length; i++) {\n      const s = spheres[i];\n      // Central 3D gravity toward (0, 0, -CAM_Z) — note spheres live in camera-centered space around z = 0\n      s.vx += -s.x * gravity;\n      s.vy += -s.y * gravity;\n      s.vz += -s.z * gravity * 1.08;\n\n      // Invisible 3D pointer collider sphere (carves U-shaped pocket when sweeping through cluster!)\n      if (pointer.active) {\n        const dx = s.x - pointer.wx;\n        const dy = s.y - pointer.wy;\n        const dz = s.z - 0.55;\n        const dist = Math.hypot(dx, dy, dz);\n        const colR = 1.65;\n        if (dist < colR && dist > 1e-4) {\n          const push = (colR - dist) * 0.085;\n          s.vx += (dx / dist) * push;\n          s.vy += (dy / dist) * push;\n          s.vz += (dz / dist) * push * 0.65;\n          s.vyaw += (dx / dist) * 0.012;\n          s.vpitch -= (dy / dist) * 0.012;\n        }\n      }\n\n      s.vx *= damping;\n      s.vy *= damping;\n      s.vz *= damping;\n      s.x += s.vx;\n      s.y += s.vy;\n      s.z += s.vz;\n\n      // Couple 3D rolling slightly to velocity + soft elastic tether so logos curve naturally in 3D\n      s.vyaw = (s.vyaw + s.vx * 0.06 - s.yaw * 0.022) * 0.90;\n      s.vpitch = (s.vpitch - s.vy * 0.06 - s.pitch * 0.022) * 0.90;\n      s.vroll = (s.vroll - s.roll * 0.025) * 0.90;\n      s.yaw = Math.max(-0.85, Math.min(0.85, s.yaw + s.vyaw));\n      s.pitch = Math.max(-0.78, Math.min(0.78, s.pitch + s.vpitch));\n      s.roll = Math.max(-0.55, Math.min(0.55, s.roll + s.vroll));\n    }\n\n    // 4-pass 3D elastic sphere-sphere collision solver (strictly zero overlap!)\n    const minDist = RADIUS * 2.0 + 0.015;\n    const minDistSq = minDist * minDist;\n    for (let pass = 0; pass < 4; pass++) {\n      for (let i = 0; i < spheres.length; i++) {\n        const a = spheres[i];\n        for (let j = i + 1; j < spheres.length; j++) {\n          const b = spheres[j];\n          const dx = b.x - a.x;\n          const dy = b.y - a.y;\n          const dz = b.z - a.z;\n          const dSq = dx * dx + dy * dy + dz * dz;\n          if (dSq < minDistSq && dSq > 1e-6) {\n            const d = Math.sqrt(dSq);\n            const overlap = (minDist - d) * 0.5;\n            const nx = dx / d, ny = dy / d, nz = dz / d;\n\n            a.x -= nx * overlap; a.y -= ny * overlap; a.z -= nz * overlap;\n            b.x += nx * overlap; b.y += ny * overlap; b.z += nz * overlap;\n\n            const rvx = b.vx - a.vx;\n            const rvy = b.vy - a.vy;\n            const rvz = b.vz - a.vz;\n            const vn = rvx * nx + rvy * ny + rvz * nz;\n            if (vn < 0) {\n              const imp = -0.72 * vn;\n              a.vx -= nx * imp; a.vy -= ny * imp; a.vz -= nz * imp;\n              b.vx += nx * imp; b.vy += ny * imp; b.vz += nz * imp;\n            }\n          }\n        }\n      }\n    }\n  }\n\n  function resize() {\n    const dpr = Math.min(window.devicePixelRatio || 1, 2);\n    canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));\n    canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));\n    gl.viewport(0, 0, canvas.width, canvas.height);\n  }\n  window.addEventListener('resize', resize);\n  resize();\n\n  gl.enable(gl.DEPTH_TEST);\n  gl.enable(gl.CULL_FACE);\n  gl.clearColor(0, 0, 0, 1);\n\n  function render() {\n    stepPhysics();\n    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);\n\n    const aspect = canvas.width / Math.max(1, canvas.height);\n    const proj = mat4Perspective(FOV, aspect, 0.5, 35.0);\n\n    gl.useProgram(prog);\n    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);\n    gl.enableVertexAttribArray(aNormal);\n    gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);\n    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);\n\n    gl.activeTexture(gl.TEXTURE0);\n    gl.bindTexture(gl.TEXTURE_2D, tex);\n    gl.uniform1i(uAtlas, 0);\n    gl.uniformMatrix4fv(uProj, false, proj);\n    gl.uniform3f(uCamPos, 0, 0, 0);\n    gl.uniform1f(uRadius, RADIUS);\n\n    for (let i = 0; i < spheres.length; i++) {\n      const s = spheres[i];\n      // Radial + Z-depth ambient occlusion so inner/rear spheres have realistic studio depth\n      const rCluster = Math.hypot(s.x, s.y, s.z);\n      const depthBias = Math.max(0.0, Math.min(1.0, (s.z + 2.2) / 3.8));\n      const shellFactor = Math.max(0.0, Math.min(1.0, rCluster / 2.1));\n      const ao = 0.44 + 0.32 * depthBias + 0.24 * shellFactor;\n\n      gl.uniform3f(uCenter, s.x, s.y, s.z - CAM_Z);\n      gl.uniformMatrix3fv(uRot, false, eulerToMat3(s.yaw, s.pitch, s.roll));\n      gl.uniform2f(uCellOffset, s.cellX, s.cellY);\n      gl.uniform1f(uClusterAO, ao);\n\n      gl.drawElements(gl.TRIANGLES, sphereMesh.indices.length, gl.UNSIGNED_SHORT, 0);\n    }\n\n    requestAnimationFrame(render);\n  }\n\n  requestAnimationFrame(render);\n})();\n</script>\n</body>\n</html>\n",
+    "controlParameterSet": {
+      "speeds": {
+        "animationSpeed": {
+          "label": "MASTER ANIMATION SPEED",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "autoPlay": {
+          "label": "AUTO-PLAY / CONTINUOUS MOTION",
+          "value": true,
+          "defaultValue": true,
+          "type": "toggle"
+        },
+        "reverseDirection": {
+          "label": "REVERSE MOTION DIRECTION",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "autoDrive": {
+          "label": "AUTO-ORBIT / AUTO-SCROLL DRIVE",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "dragSensitivity": {
+          "label": "POINTER DRAG SENSITIVITY",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "motionSmoothing": {
+          "label": "INERTIA / DAMPING FACTOR",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "componentSpeeds": []
+      },
+      "effects": {
+        "scale": {
+          "label": "STAGE SCALE / ZOOM",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2.2,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "perspective": {
+          "label": "3D PERSPECTIVE DEPTH",
+          "value": 900,
+          "defaultValue": 900,
+          "min": 200,
+          "max": 2400,
+          "step": 25,
+          "unit": "px"
+        },
+        "tiltX": {
+          "label": "3D STAGE TILT X",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "tiltY": {
+          "label": "3D STAGE TILT Y",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "rotateZ": {
+          "label": "STAGE ROTATION Z",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "blur": {
+          "label": "OPTICAL GAUSSIAN BLUR",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "unit": "px"
+        },
+        "glowIntensity": {
+          "label": "BLOOM / DROP-GLOW STRENGTH",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "px"
+        },
+        "glowColor": {
+          "label": "BLOOM GLOW COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "liquidDistortion": {
+          "label": "LIQUID SVG TURBULENCE WARP",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 1,
+          "unit": ""
+        },
+        "liquidFrequency": {
+          "label": "TURBULENCE WAVE FREQUENCY",
+          "value": 0.015,
+          "defaultValue": 0.015,
+          "min": 0.002,
+          "max": 0.06,
+          "step": 0.002,
+          "unit": ""
+        },
+        "vignette": {
+          "label": "STUDIO RADIAL VIGNETTE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 90,
+          "step": 2,
+          "unit": "%"
+        },
+        "componentEffects": []
+      },
+      "colours": {
+        "backgroundColor": {
+          "label": "STAGE BACKGROUND COLOUR",
+          "value": "#000000",
+          "defaultValue": "#000000",
+          "type": "color"
+        },
+        "hueRotate": {
+          "label": "HUE SHIFT ANGLE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "saturate": {
+          "label": "COLOUR SATURATION",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 0,
+          "max": 300,
+          "step": 5,
+          "unit": "%"
+        },
+        "brightness": {
+          "label": "EXPOSURE BRIGHTNESS",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "contrast": {
+          "label": "TONAL CONTRAST",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "invert": {
+          "label": "INVERT / NEGATIVE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "sepia": {
+          "label": "WARM SEPIA FILTER",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "tintColor": {
+          "label": "OVERLAY TINT COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "tintOpacity": {
+          "label": "OVERLAY TINT OPACITY",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 85,
+          "step": 5,
+          "unit": "%"
+        },
+        "hexColorParams": [
+          {
+            "key": "hex_1",
+            "label": "PRIMARY SURFACE HEX",
+            "value": "#000000",
+            "defaultValue": "#000000",
+            "rawHex": "#000000"
+          },
+          {
+            "key": "hex_2",
+            "label": "PALETTE HEX 2",
+            "value": "#08080c",
+            "defaultValue": "#08080c",
+            "rawHex": "#08080c"
+          },
+          {
+            "key": "hex_3",
+            "label": "PALETTE HEX 3",
+            "value": "#ffffff",
+            "defaultValue": "#ffffff",
+            "rawHex": "#ffffff"
+          },
+          {
+            "key": "hex_4",
+            "label": "PALETTE HEX 4",
+            "value": "#e4e7ee",
+            "defaultValue": "#e4e7ee",
+            "rawHex": "#e4e7ee"
+          },
+          {
+            "key": "hex_5",
+            "label": "PALETTE HEX 5",
+            "value": "#ea4335",
+            "defaultValue": "#ea4335",
+            "rawHex": "#ea4335"
+          },
+          {
+            "key": "hex_6",
+            "label": "PALETTE HEX 6",
+            "value": "#fbbc05",
+            "defaultValue": "#fbbc05",
+            "rawHex": "#fbbc05"
+          },
+          {
+            "key": "hex_7",
+            "label": "PALETTE HEX 7",
+            "value": "#34a853",
+            "defaultValue": "#34a853",
+            "rawHex": "#34a853"
+          },
+          {
+            "key": "hex_8",
+            "label": "PALETTE HEX 8",
+            "value": "#4285f4",
+            "defaultValue": "#4285f4",
+            "rawHex": "#4285f4"
+          }
+        ],
+        "shaderColorParams": []
+      },
+      "htmlProperties": {
+        "documentTitle": {
+          "label": "HTML <TITLE> PROPERTY",
+          "value": "Asset 29 — 3D Glossy Tech Logo Spheres Gravity Cluster",
+          "defaultValue": "Asset 29 — 3D Glossy Tech Logo Spheres Gravity Cluster",
+          "type": "text"
+        },
+        "bodyId": {
+          "label": "BODY [ID] ATTRIBUTE",
+          "value": "assets-asset-29",
+          "defaultValue": "assets-asset-29",
+          "type": "text"
+        },
+        "bodyClass": {
+          "label": "BODY [CLASS] ATTRIBUTE",
+          "value": "",
+          "defaultValue": "",
+          "type": "text"
+        },
+        "bodyDir": {
+          "label": "HTML [DIR] DIRECTION",
+          "value": "ltr",
+          "defaultValue": "ltr",
+          "options": [
+            "ltr",
+            "rtl"
+          ]
+        },
+        "dataTheme": {
+          "label": "BODY [DATA-THEME] ATTRIBUTE",
+          "value": "dark-carbon",
+          "defaultValue": "dark-carbon",
+          "type": "text"
+        },
+        "fontFamily": {
+          "label": "COMPONENT FONT-FAMILY",
+          "value": "Inter, system-ui, sans-serif",
+          "defaultValue": "Inter, system-ui, sans-serif",
+          "options": [
+            "Inter, system-ui, sans-serif",
+            "monospace",
+            "sans-serif"
+          ]
+        },
+        "cursor": {
+          "label": "STAGE [STYLE.CURSOR]",
+          "value": "grab",
+          "defaultValue": "grab",
+          "options": [
+            "default",
+            "grab",
+            "pointer",
+            "crosshair",
+            "none"
+          ]
+        },
+        "overflow": {
+          "label": "BODY [STYLE.OVERFLOW]",
+          "value": "hidden",
+          "defaultValue": "hidden",
+          "options": [
+            "hidden",
+            "visible",
+            "auto"
+          ]
+        },
+        "opacity": {
+          "label": "BODY [STYLE.OPACITY]",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 1,
+          "step": 0.05
+        },
+        "padding": {
+          "label": "BODY [STYLE.PADDING]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 64,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderRadius": {
+          "label": "STAGE [STYLE.BORDER-RADIUS]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderWidth": {
+          "label": "STAGE [STYLE.BORDER-WIDTH]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 16,
+          "step": 1,
+          "unit": "px"
+        },
+        "borderColor": {
+          "label": "STAGE [STYLE.BORDER-COLOR]",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "stageWidth": {
+          "label": "STAGE [STYLE.WIDTH]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "stageHeight": {
+          "label": "STAGE [STYLE.HEIGHT]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "mixBlendMode": {
+          "label": "STAGE [STYLE.MIX-BLEND-MODE]",
+          "value": "normal",
+          "defaultValue": "normal",
+          "options": [
+            "normal",
+            "screen",
+            "lighten",
+            "multiply",
+            "difference",
+            "exclusion",
+            "overlay"
+          ]
+        },
+        "domElements": [],
+        "cssRuleParams": [],
+        "stringParams": [],
+        "imageSlots": []
+      }
+    }
+  },
+  {
+    "id": "assets__asset-30",
+    "section": "assets",
+    "name": "asset 30",
+    "rawTitle": "Asset 30 — 3D Faceted Optical Crystal Icosahedron Prism",
+    "displayTitle": "Asset 30 — 3D Faceted Optical Crystal Icosahedron Prism",
+    "folderPath": "designs/assets/asset 30/",
+    "htmlPath": "designs/assets/asset 30/index.html",
+    "videoPath": "",
+    "engine": "WEBGL 3D",
+    "hasImages": false,
+    "hasBlueDefault": false,
+    "defaultBgColor": "#000000",
+    "htmlSource": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Asset 30 — 3D Faceted Optical Crystal Icosahedron Prism</title>\n<style>\n  *, *::before, *::after {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n  }\n\n  html, body {\n    width: 100%;\n    height: 100%;\n    overflow: hidden;\n    background: #000000;\n    user-select: none;\n    -webkit-font-smoothing: antialiased;\n  }\n\n  canvas {\n    display: block;\n    width: 100vw;\n    height: 100vh;\n    cursor: grab;\n  }\n\n  canvas:active {\n    cursor: grabbing;\n  }\n</style>\n</head>\n<body>\n<canvas id=\"glCanvas\"></canvas>\n\n<script>\n(() => {\n  const canvas = document.getElementById('glCanvas');\n  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }) ||\n             canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });\n  if (!gl) return;\n\n  const vsSource = `\n    attribute vec2 aPos;\n    void main() {\n      gl_Position = vec4(aPos, 0.0, 1.0);\n    }\n  `;\n\n  // Branch-free Analytical 20-Face Crystal Icosahedron Raytracer\n  // Compiles in <15ms on ANGLE/D3D11 and runs at locked 60fps across multiple simultaneous iframes!\n  const fsSource = `\n    precision highp float;\n\n    uniform vec2 uResolution;\n    uniform float uTime;\n    uniform vec2 uRot;\n\n    mat2 rot2(float a) {\n      float c = cos(a), s = sin(a);\n      return mat2(c, -s, s, c);\n    }\n\n    vec3 worldToLocal(vec3 p) {\n      p.yz *= rot2(uRot.y);\n      p.xz *= rot2(uRot.x);\n      return p;\n    }\n\n    vec3 localToWorld(vec3 v) {\n      v.xz *= rot2(-uRot.x);\n      v.yz *= rot2(-uRot.y);\n      return v;\n    }\n\n    void clipPlane(vec3 n, float dist, vec3 ro, vec3 rd, inout float t0, inout float t1, inout vec3 nNear, inout vec3 nFar) {\n      float denom = dot(rd, n);\n      float numer = dist - dot(ro, n);\n      if (abs(denom) < 1e-6) {\n        if (numer < 0.0) { t0 = 1e5; t1 = -1e5; }\n      } else {\n        float t = numer / denom;\n        if (denom < 0.0) {\n          if (t > t0) { t0 = t; nNear = n; }\n        } else {\n          if (t < t1) { t1 = t; nFar = n; }\n        }\n      }\n    }\n\n    vec2 intersectIcosahedron(vec3 ro, vec3 rd, float R, out vec3 nNear, out vec3 nFar) {\n      float t0 = -1e5;\n      float t1 = 1e5;\n      nNear = vec3(0.0, 0.0, 1.0);\n      nFar = vec3(0.0, 0.0, -1.0);\n\n      const float A = 0.577350269;\n      const float B = 0.356822090;\n      const float C = 0.934172359;\n\n      clipPlane(vec3( A,  A,  A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( A,  A, -A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( A, -A,  A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( A, -A, -A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-A,  A,  A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-A,  A, -A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-A, -A,  A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-A, -A, -A), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(0.0,  B,  C), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(0.0,  B, -C), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(0.0, -B,  C), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(0.0, -B, -C), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( B,  C, 0.0), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( B, -C, 0.0), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-B,  C, 0.0), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-B, -C, 0.0), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( C, 0.0,  B), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3( C, 0.0, -B), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-C, 0.0,  B), R, ro, rd, t0, t1, nNear, nFar);\n      clipPlane(vec3(-C, 0.0, -B), R, ro, rd, t0, t1, nNear, nFar);\n\n      return vec2(t0, t1);\n    }\n\n    void updateMin2(float v, inout float m1, inout float m2) {\n      if (v < m1) { m2 = m1; m1 = v; }\n      else if (v < m2) { m2 = v; }\n    }\n\n    float icoEdgeDist(vec3 p, float R) {\n      const float A = 0.577350269;\n      const float B = 0.356822090;\n      const float C = 0.934172359;\n      float m1 = 1e5, m2 = 1e5;\n      updateMin2(abs(R - dot(p, vec3( A,  A,  A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( A,  A, -A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( A, -A,  A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( A, -A, -A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-A,  A,  A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-A,  A, -A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-A, -A,  A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-A, -A, -A))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(0.0,  B,  C))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(0.0,  B, -C))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(0.0, -B,  C))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(0.0, -B, -C))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( B,  C, 0.0))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( B, -C, 0.0))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-B,  C, 0.0))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-B, -C, 0.0))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( C, 0.0,  B))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3( C, 0.0, -B))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-C, 0.0,  B))), m1, m2);\n      updateMin2(abs(R - dot(p, vec3(-C, 0.0, -B))), m1, m2);\n      return m2;\n    }\n\n    vec3 sampleGemEnv(vec3 rdWorld, bool isTransmitted) {\n      vec3 d = normalize(rdWorld);\n      vec3 col = vec3(0.026, 0.034, 0.031);\n\n      if (isTransmitted) {\n        float backMask = smoothstep(0.15, -0.85, d.z);\n        float coreBand = exp(-(d.x - 0.03) * (d.x - 0.03) * 24.0) * exp(-d.y * d.y * 7.5);\n        vec3 rubyCore = mix(vec3(0.96, 0.14, 0.05), vec3(0.24, 0.18, 0.92), smoothstep(-0.22, 0.22, -d.x + d.y * 0.30));\n        col += rubyCore * coreBand * backMask * 2.4;\n\n        float strip1 = exp(-(d.x * 0.8 + d.y * 0.6 - 0.52) * (d.x * 0.8 + d.y * 0.6 - 0.52) * 52.0);\n        float strip2 = exp(-(d.x * 0.7 - d.y * 0.7 + 0.56) * (d.x * 0.7 - d.y * 0.7 + 0.56) * 46.0);\n        col += vec3(0.92, 0.84, 0.14) * strip1 * 0.95;\n        col += vec3(0.12, 0.80, 0.88) * strip2 * 0.88;\n      }\n\n      float boxLL = smoothstep(0.34, 0.18, abs(d.x + 0.48)) * smoothstep(0.32, 0.16, abs(d.y + 0.42)) * step(0.0, d.z + 0.35);\n      float boxLav = smoothstep(0.38, 0.20, abs(d.x + 0.58)) * smoothstep(0.38, 0.20, abs(d.y + 0.12)) * step(0.0, d.z + 0.45);\n      float boxUR = smoothstep(0.32, 0.16, abs(d.x - 0.46)) * smoothstep(0.30, 0.16, abs(d.y - 0.48)) * step(0.0, d.z + 0.35);\n      float topDiff = exp(-(d.y - 0.78) * (d.y - 0.78) * 24.0) * exp(-d.x * d.x * 3.2);\n      float rightStrip = smoothstep(0.24, 0.12, abs(d.x - 0.78)) * smoothstep(0.46, 0.26, abs(d.y + 0.05));\n\n      col += vec3(1.0, 1.0, 1.0) * boxLL * 2.35;\n      col += vec3(0.66, 0.62, 1.0) * boxLav * 1.35;\n      col += vec3(1.0, 0.99, 1.0) * boxUR * 2.10;\n      col += vec3(0.78, 0.82, 0.80) * topDiff * 1.15;\n      col += vec3(0.94, 0.96, 0.98) * rightStrip * 1.65;\n\n      return col;\n    }\n\n    vec3 spectrumRGB(float t) {\n      vec3 c = clamp(vec3(\n        1.5 - abs(4.0 * t - 1.0),\n        1.5 - abs(4.0 * t - 2.0),\n        1.5 - abs(4.0 * t - 3.0)\n      ), 0.0, 1.0);\n      c.r += 0.35 * exp(-(t - 0.05) * (t - 0.05) * 80.0);\n      c.b += 0.45 * exp(-(t - 0.92) * (t - 0.92) * 64.0);\n      return c;\n    }\n\n    // Ultra-fast 2-bounce internal prism trace (500x smaller AST for instant HLSL/ANGLE compilation!)\n    vec3 traceGemRay(vec3 pEntry, vec3 rdIn, float ior, float R) {\n      vec3 p = pEntry + rdIn * 0.002;\n      vec3 d = rdIn;\n      vec3 accum = vec3(0.0);\n      float throughput = 1.0;\n\n      for (int bounce = 0; bounce < 2; bounce++) {\n        vec3 nNear, nFar;\n        vec2 hit = intersectIcosahedron(p, d, R, nNear, nFar);\n        if (hit.y <= 0.0) break;\n\n        if (bounce == 0) {\n          vec3 pRot = p;\n          vec3 dRot = d;\n          pRot.xz *= rot2(0.52);\n          dRot.xz *= rot2(0.52);\n          vec3 inN1, inN2;\n          vec2 inHit = intersectIcosahedron(pRot, dRot, R * 0.56, inN1, inN2);\n          if (inHit.x > 0.002 && inHit.x < hit.y && inHit.x < inHit.y) {\n            vec3 nCore = inN1;\n            nCore.xz *= rot2(-0.52);\n            float cosCore = clamp(abs(dot(d, nCore)), 0.0, 1.0);\n            float fCore = 0.08 + 0.92 * pow(1.0 - cosCore, 3.8);\n            accum += sampleGemEnv(localToWorld(reflect(d, nCore)), true) * fCore * 0.58;\n          }\n        }\n\n        vec3 pExit = p + d * hit.y;\n        vec3 nOut = -nFar;\n\n        float cosT = clamp(dot(-d, nOut), 0.0, 1.0);\n        float fExit = 0.06 + 0.94 * pow(1.0 - cosT, 3.8);\n\n        vec3 rdOut = refract(d, nOut, ior);\n        if (length(rdOut) < 0.001) {\n          d = reflect(d, nOut);\n          p = pExit + d * 0.002;\n          throughput *= 0.90;\n          if (bounce == 1) accum += sampleGemEnv(localToWorld(d), true) * throughput;\n        } else {\n          accum += sampleGemEnv(localToWorld(rdOut), true) * (1.0 - fExit) * throughput;\n          d = reflect(d, nOut);\n          p = pExit + d * 0.002;\n          throughput *= fExit * 0.92;\n          if (bounce == 1) accum += sampleGemEnv(localToWorld(d), true) * throughput * 0.65;\n        }\n      }\n\n      return accum;\n    }\n\n    void main() {\n      vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);\n\n      vec3 roWorld = vec3(0.0, 0.0, 5.25);\n      vec3 rdWorld = normalize(vec3(uv, -1.92));\n\n      vec3 ro = worldToLocal(roWorld);\n      vec3 rd = worldToLocal(rdWorld);\n\n      const float INRADIUS = 0.92;\n      vec3 nNear, nFar;\n      vec2 hit = intersectIcosahedron(ro, rd, INRADIUS, nNear, nFar);\n\n      float rScreen = length(uv);\n      float vPillars = (0.5 + 0.5 * sin(uv.x * 46.0)) * exp(-abs(uv.x) * 4.5) * exp(-abs(uv.y) * 2.2);\n      vec3 col = vec3(0.14, 0.13, 0.12) * vPillars * 0.08;\n      float halo = exp(-max(rScreen - 0.22, 0.0) * 16.0) * 0.07;\n      col += vec3(0.75, 0.12, 0.14) * halo;\n\n      if (hit.x < hit.y && hit.y > 0.0) {\n        float tHit = max(hit.x, 0.0);\n        vec3 p = ro + rd * tHit;\n        vec3 n = nNear;\n\n        float ndotv = clamp(dot(n, -rd), 0.0, 1.0);\n        float fresnel = 0.07 + 0.93 * pow(1.0 - ndotv, 3.6);\n\n        vec3 surfRefl = sampleGemEnv(localToWorld(reflect(rd, n)), false);\n\n        // 4 IGN-jittered continuous Cauchy crystal samples (instant compile + smooth rainbow dispersion!)\n        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n        vec3 refrSum = vec3(0.0);\n        vec3 wSum = vec3(0.0);\n        for (int w = 0; w < 4; w++) {\n          float fw = (float(w) + ign) * 0.25;\n          float ior = mix(1.56, 1.69, fw);\n          vec3 rdIn = refract(rd, n, 1.0 / ior);\n          vec3 wCol = spectrumRGB(fw);\n          refrSum += traceGemRay(p, rdIn, ior, INRADIUS) * wCol;\n          wSum += wCol;\n        }\n        vec3 refrCol = refrSum / max(wSum, vec3(0.001));\n\n        col = mix(refrCol * 0.88, surfRefl * 1.18, fresnel);\n\n        float eDist = icoEdgeDist(p, INRADIUS);\n        float edgeSharp = smoothstep(0.017, 0.0015, eDist);\n        float edgeSoft  = smoothstep(0.040, 0.003, eDist);\n\n        vec3 nW = localToWorld(n);\n        float rimLight = 0.45 + 0.55 * max(dot(nW, normalize(vec3(-0.4, 0.7, 0.6))), 0.0);\n        col += vec3(0.96, 0.98, 1.0) * edgeSharp * rimLight * 0.68;\n        col += vec3(0.62, 0.68, 0.70) * edgeSoft * 0.14;\n\n        col = col / (1.0 + col * 0.28);\n        col = pow(max(col, 0.0), vec3(0.96));\n      }\n\n      gl_FragColor = vec4(col, 1.0);\n    }\n  `;\n\n  function compileShader(type, source) {\n    const sh = gl.createShader(type);\n    gl.shaderSource(sh, source);\n    gl.compileShader(sh);\n    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {\n      console.error('Shader error:', gl.getShaderInfoLog(sh));\n      gl.deleteShader(sh);\n      return null;\n    }\n    return sh;\n  }\n\n  const vs = compileShader(gl.VERTEX_SHADER, vsSource);\n  const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);\n  if (!vs || !fs) return;\n\n  const prog = gl.createProgram();\n  gl.attachShader(prog, vs);\n  gl.attachShader(prog, fs);\n  gl.linkProgram(prog);\n  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;\n\n  const buf = gl.createBuffer();\n  gl.bindBuffer(gl.ARRAY_BUFFER, buf);\n  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);\n\n  const aPos = gl.getAttribLocation(prog, 'aPos');\n  const uResolution = gl.getUniformLocation(prog, 'uResolution');\n  const uTime = gl.getUniformLocation(prog, 'uTime');\n  const uRot = gl.getUniformLocation(prog, 'uRot');\n\n  let rotX = 0.42;\n  let rotY = 0.28;\n  let velX = 0.0;\n  let velY = 0.0;\n  let dragging = false;\n  let lastX = 0;\n  let lastY = 0;\n\n  canvas.addEventListener('pointerdown', (e) => {\n    dragging = true;\n    lastX = e.clientX;\n    lastY = e.clientY;\n    canvas.setPointerCapture(e.pointerId);\n  });\n\n  canvas.addEventListener('pointermove', (e) => {\n    if (!dragging) return;\n    const dx = e.clientX - lastX;\n    const dy = e.clientY - lastY;\n    lastX = e.clientX;\n    lastY = e.clientY;\n    velX = dx * 0.0075;\n    velY = dy * 0.0075;\n    rotX += velX;\n    rotY += velY;\n  });\n\n  function stopDrag() { dragging = false; }\n  canvas.addEventListener('pointerup', stopDrag);\n  canvas.addEventListener('pointercancel', stopDrag);\n\n  function resize() {\n    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);\n    canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));\n    canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));\n    gl.viewport(0, 0, canvas.width, canvas.height);\n  }\n  window.addEventListener('resize', resize);\n  resize();\n\n  const start = performance.now();\n  function render(now) {\n    const t = (now - start) * 0.001;\n\n    if (!dragging) {\n      rotX += 0.0055 + velX;\n      rotY += Math.sin(t * 0.5) * 0.0024 + velY;\n      velX *= 0.94;\n      velY *= 0.94;\n    }\n\n    gl.useProgram(prog);\n    gl.bindBuffer(gl.ARRAY_BUFFER, buf);\n    gl.enableVertexAttribArray(aPos);\n    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);\n\n    gl.uniform2f(uResolution, canvas.width, canvas.height);\n    gl.uniform1f(uTime, t);\n    gl.uniform2f(uRot, rotX, rotY);\n\n    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);\n    requestAnimationFrame(render);\n  }\n  requestAnimationFrame(render);\n})();\n</script>\n</body>\n</html>\n",
+    "controlParameterSet": {
+      "speeds": {
+        "animationSpeed": {
+          "label": "MASTER ANIMATION SPEED",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0,
+          "max": 4,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "autoPlay": {
+          "label": "AUTO-PLAY / CONTINUOUS MOTION",
+          "value": true,
+          "defaultValue": true,
+          "type": "toggle"
+        },
+        "reverseDirection": {
+          "label": "REVERSE MOTION DIRECTION",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "autoDrive": {
+          "label": "AUTO-ORBIT / AUTO-SCROLL DRIVE",
+          "value": false,
+          "defaultValue": false,
+          "type": "toggle"
+        },
+        "dragSensitivity": {
+          "label": "POINTER DRAG SENSITIVITY",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "motionSmoothing": {
+          "label": "INERTIA / DAMPING FACTOR",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.2,
+          "max": 3,
+          "step": 0.1,
+          "unit": "x"
+        },
+        "componentSpeeds": []
+      },
+      "effects": {
+        "scale": {
+          "label": "STAGE SCALE / ZOOM",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.4,
+          "max": 2.2,
+          "step": 0.05,
+          "unit": "x"
+        },
+        "perspective": {
+          "label": "3D PERSPECTIVE DEPTH",
+          "value": 900,
+          "defaultValue": 900,
+          "min": 200,
+          "max": 2400,
+          "step": 25,
+          "unit": "px"
+        },
+        "tiltX": {
+          "label": "3D STAGE TILT X",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "tiltY": {
+          "label": "3D STAGE TILT Y",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -45,
+          "max": 45,
+          "step": 1,
+          "unit": "deg"
+        },
+        "rotateZ": {
+          "label": "STAGE ROTATION Z",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "blur": {
+          "label": "OPTICAL GAUSSIAN BLUR",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "unit": "px"
+        },
+        "glowIntensity": {
+          "label": "BLOOM / DROP-GLOW STRENGTH",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 60,
+          "step": 1,
+          "unit": "px"
+        },
+        "glowColor": {
+          "label": "BLOOM GLOW COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "liquidDistortion": {
+          "label": "LIQUID SVG TURBULENCE WARP",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 1,
+          "unit": ""
+        },
+        "liquidFrequency": {
+          "label": "TURBULENCE WAVE FREQUENCY",
+          "value": 0.015,
+          "defaultValue": 0.015,
+          "min": 0.002,
+          "max": 0.06,
+          "step": 0.002,
+          "unit": ""
+        },
+        "vignette": {
+          "label": "STUDIO RADIAL VIGNETTE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 90,
+          "step": 2,
+          "unit": "%"
+        },
+        "componentEffects": [
+          {
+            "key": "glsl_A",
+            "varName": "A",
+            "label": "SHADER A",
+            "category": "effect",
+            "type": "range",
+            "value": 0.577350269,
+            "defaultValue": 0.577350269,
+            "min": 0.115,
+            "max": 1.443,
+            "step": 0.01,
+            "rawMatch": "float A = 0.577350269;",
+            "isGlsl": true,
+            "glType": "float",
+            "isFloat": true
+          },
+          {
+            "key": "glsl_B",
+            "varName": "B",
+            "label": "SHADER B",
+            "category": "effect",
+            "type": "range",
+            "value": 0.35682209,
+            "defaultValue": 0.35682209,
+            "min": 0.071,
+            "max": 0.892,
+            "step": 0.01,
+            "rawMatch": "float B = 0.356822090;",
+            "isGlsl": true,
+            "glType": "float",
+            "isFloat": true
+          },
+          {
+            "key": "glsl_C",
+            "varName": "C",
+            "label": "SHADER C",
+            "category": "effect",
+            "type": "range",
+            "value": 0.934172359,
+            "defaultValue": 0.934172359,
+            "min": 0.187,
+            "max": 2.335,
+            "step": 0.01,
+            "rawMatch": "float C = 0.934172359;",
+            "isGlsl": true,
+            "glType": "float",
+            "isFloat": true
+          },
+          {
+            "key": "glsl_INRADIUS",
+            "varName": "INRADIUS",
+            "label": "SHADER INRADIUS",
+            "category": "effect",
+            "type": "range",
+            "value": 0.92,
+            "defaultValue": 0.92,
+            "min": 0.184,
+            "max": 2.3,
+            "step": 0.01,
+            "rawMatch": "float INRADIUS = 0.92;",
+            "isGlsl": true,
+            "glType": "float",
+            "isFloat": true
+          }
+        ]
+      },
+      "colours": {
+        "backgroundColor": {
+          "label": "STAGE BACKGROUND COLOUR",
+          "value": "#000000",
+          "defaultValue": "#000000",
+          "type": "color"
+        },
+        "hueRotate": {
+          "label": "HUE SHIFT ANGLE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": -180,
+          "max": 180,
+          "step": 1,
+          "unit": "deg"
+        },
+        "saturate": {
+          "label": "COLOUR SATURATION",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 0,
+          "max": 300,
+          "step": 5,
+          "unit": "%"
+        },
+        "brightness": {
+          "label": "EXPOSURE BRIGHTNESS",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "contrast": {
+          "label": "TONAL CONTRAST",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 40,
+          "max": 220,
+          "step": 5,
+          "unit": "%"
+        },
+        "invert": {
+          "label": "INVERT / NEGATIVE",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "sepia": {
+          "label": "WARM SEPIA FILTER",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "%"
+        },
+        "tintColor": {
+          "label": "OVERLAY TINT COLOUR",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "tintOpacity": {
+          "label": "OVERLAY TINT OPACITY",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 85,
+          "step": 5,
+          "unit": "%"
+        },
+        "hexColorParams": [
+          {
+            "key": "hex_1",
+            "label": "PRIMARY SURFACE HEX",
+            "value": "#000000",
+            "defaultValue": "#000000",
+            "rawHex": "#000000"
+          }
+        ],
+        "shaderColorParams": [
+          {
+            "key": "vec3_col",
+            "varName": "col",
+            "label": "SHADER COL",
+            "value": "#060808",
+            "defaultValue": "#060808",
+            "rawMatch": "vec3 col = vec3(0.025, 0.032, 0.030)"
+          }
+        ]
+      },
+      "htmlProperties": {
+        "documentTitle": {
+          "label": "HTML <TITLE> PROPERTY",
+          "value": "Asset 30 — 3D Faceted Optical Crystal Icosahedron Prism",
+          "defaultValue": "Asset 30 — 3D Faceted Optical Crystal Icosahedron Prism",
+          "type": "text"
+        },
+        "bodyId": {
+          "label": "BODY [ID] ATTRIBUTE",
+          "value": "assets-asset-30",
+          "defaultValue": "assets-asset-30",
+          "type": "text"
+        },
+        "bodyClass": {
+          "label": "BODY [CLASS] ATTRIBUTE",
+          "value": "",
+          "defaultValue": "",
+          "type": "text"
+        },
+        "bodyDir": {
+          "label": "HTML [DIR] DIRECTION",
+          "value": "ltr",
+          "defaultValue": "ltr",
+          "options": [
+            "ltr",
+            "rtl"
+          ]
+        },
+        "dataTheme": {
+          "label": "BODY [DATA-THEME] ATTRIBUTE",
+          "value": "dark-carbon",
+          "defaultValue": "dark-carbon",
+          "type": "text"
+        },
+        "fontFamily": {
+          "label": "COMPONENT FONT-FAMILY",
+          "value": "Inter, system-ui, sans-serif",
+          "defaultValue": "Inter, system-ui, sans-serif",
+          "options": [
+            "Inter, system-ui, sans-serif",
+            "monospace",
+            "sans-serif"
+          ]
+        },
+        "cursor": {
+          "label": "STAGE [STYLE.CURSOR]",
+          "value": "grab",
+          "defaultValue": "grab",
+          "options": [
+            "default",
+            "grab",
+            "pointer",
+            "crosshair",
+            "none"
+          ]
+        },
+        "overflow": {
+          "label": "BODY [STYLE.OVERFLOW]",
+          "value": "hidden",
+          "defaultValue": "hidden",
+          "options": [
+            "hidden",
+            "visible",
+            "auto"
+          ]
+        },
+        "opacity": {
+          "label": "BODY [STYLE.OPACITY]",
+          "value": 1,
+          "defaultValue": 1,
+          "min": 0.1,
+          "max": 1,
+          "step": 0.05
+        },
+        "padding": {
+          "label": "BODY [STYLE.PADDING]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 64,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderRadius": {
+          "label": "STAGE [STYLE.BORDER-RADIUS]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 80,
+          "step": 2,
+          "unit": "px"
+        },
+        "borderWidth": {
+          "label": "STAGE [STYLE.BORDER-WIDTH]",
+          "value": 0,
+          "defaultValue": 0,
+          "min": 0,
+          "max": 16,
+          "step": 1,
+          "unit": "px"
+        },
+        "borderColor": {
+          "label": "STAGE [STYLE.BORDER-COLOR]",
+          "value": "#ff5500",
+          "defaultValue": "#ff5500",
+          "type": "color"
+        },
+        "stageWidth": {
+          "label": "STAGE [STYLE.WIDTH]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "stageHeight": {
+          "label": "STAGE [STYLE.HEIGHT]",
+          "value": 100,
+          "defaultValue": 100,
+          "min": 30,
+          "max": 100,
+          "step": 2,
+          "unit": "%"
+        },
+        "mixBlendMode": {
+          "label": "STAGE [STYLE.MIX-BLEND-MODE]",
+          "value": "normal",
+          "defaultValue": "normal",
+          "options": [
+            "normal",
+            "screen",
+            "lighten",
+            "multiply",
+            "difference",
+            "exclusion",
+            "overlay"
+          ]
+        },
+        "domElements": [],
+        "cssRuleParams": [],
         "stringParams": [],
         "imageSlots": []
       }
