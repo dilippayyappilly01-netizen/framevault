@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const ACCESS_COOKIE_NAME = 'ok_access';
 const SESSION_COOKIE_NAME = 'ok_session';
 const OAUTH_STATE_COOKIE_NAME = 'ok_oauth_state';
+const AFFILIATE_COOKIE_NAME = 'ok_ref';
 const ONE_YEAR_SECONDS = 31536000;
 const THIRTY_DAYS_SECONDS = 2592000;
 const OAUTH_STATE_TTL_SECONDS = 600;
@@ -151,6 +152,22 @@ function verifyOAuthStateFromRequest(req, expectedState, secret) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function buildAffiliateCookieHeader(code, req, config, secret) {
+  const token = signTokenPayload(
+    { ref: String(code), exp: Date.now() + THIRTY_DAYS_SECONDS * 1000 },
+    secret
+  );
+  const securePart = isRequestSecure(req, config) ? '; Secure' : '';
+  return `${AFFILIATE_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${THIRTY_DAYS_SECONDS}${securePart}`;
+}
+
+function verifyAffiliateCodeFromRequest(req, secret) {
+  const cookies = parseCookies(req);
+  const payload = verifyTokenPayload(cookies[AFFILIATE_COOKIE_NAME], secret);
+  if (!payload || !payload.ref) return null;
+  return String(payload.ref).trim();
+}
+
 function verifySessionFromRequest(req, db) {
   const cookies = parseCookies(req);
   const payload = verifyTokenPayload(cookies[SESSION_COOKIE_NAME], db.signingSecret);
@@ -186,6 +203,7 @@ module.exports = {
   ACCESS_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   OAUTH_STATE_COOKIE_NAME,
+  AFFILIATE_COOKIE_NAME,
   signLicensePayload,
   hashPassword,
   verifyPassword,
@@ -199,7 +217,9 @@ module.exports = {
   buildClearSessionCookieHeader,
   buildOAuthStateCookieHeader,
   buildClearOAuthStateCookieHeader,
+  buildAffiliateCookieHeader,
   verifyOAuthStateFromRequest,
+  verifyAffiliateCodeFromRequest,
   verifySessionFromRequest,
   verifyLicenseFromRequest
 };

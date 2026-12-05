@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <script>try{if(localStorage.getItem('fv_theme')==='light'){document.documentElement.classList.remove('dark');}}catch(e){}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Affiliate Program (40% Commission) — FrameVault</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg">
+  <meta name="description" content="Join the FrameVault Creator Affiliate Program. Generate random referral links and earn 40% of the subscription fee for every paid customer you refer.">
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .aff-page {
+      min-height: 100vh;
+      background: var(--bg-root);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      letter-spacing: -0.006em;
+      padding-bottom: 96px;
+    }
+
+    /* Monochrome overrides for shared styles.css classes on Affiliate page */
+    .aff-page .ok-cta-blue {
+      background: var(--ink-pill-bg);
+      color: var(--ink-pill-fg);
+      border: 1px solid var(--border-strong);
+      box-shadow: none;
+    }
+
+    .aff-page .ok-cta-blue:hover {
+      opacity: 0.88;
+      background: var(--ink-pill-bg);
+    }
+
+    .aff-page .ok-pill-pro {
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .aff-page .ok-auth-tab {
+      background: transparent;
+      color: var(--text-secondary);
+    }
+
+    .aff-page .ok-auth-tab.active {
+      background: var(--ink-pill-bg);
+      color: var(--ink-pill-fg);
+    }
+
+    .aff-page ::selection {
+      background: var(--ink-pill-bg);
+      color: var(--ink-pill-fg);
+    }
+
+    .aff-wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .aff-hero {
+      padding: 64px 0 40px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+      gap: 32px;
+      align-items: center;
+    }
+
+    @media (max-width: 920px) {
+      .aff-hero {
+        grid-template-columns: 1fr;
+        padding-top: 40px;
+      }
+    }
+
+    .aff-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: -0.005em;
+      margin-bottom: 18px;
+    }
+
+    .aff-eyebrow-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-primary);
+    }
+
+    .aff-title {
+      font-family: var(--font-sans);
+      font-size: clamp(34px, 3.8vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.032em;
+      font-weight: 500;
+      text-wrap: balance;
+      margin-bottom: 16px;
+    }
+
+    .aff-title-accent {
+      color: var(--text-primary);
+      text-decoration: underline;
+      text-decoration-color: var(--border-strong);
+      text-underline-offset: 6px;
+      text-decoration-thickness: 2px;
+    }
+
+    .aff-subtitle {
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      max-width: 560px;
+      margin-bottom: 24px;
+    }
+
+    .aff-hero-perks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+
+    .aff-perk-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .aff-perk-pill strong {
+      color: var(--text-primary);
+    }
+
+    .aff-hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    /* Calculator Card */
+    .aff-calc-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .aff-calc-card::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: var(--border-strong);
+    }
+
+    .aff-calc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .aff-calc-title {
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .aff-rate-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .aff-calc-slider-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .aff-calc-count {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .aff-slider {
+      width: 100%;
+      accent-color: var(--ink-pill-bg);
+      cursor: pointer;
+      height: 6px;
+      margin-bottom: 22px;
+    }
+
+    .aff-calc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .aff-calc-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .aff-calc-box-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .aff-calc-box-val {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--text-primary);
+      letter-spacing: -0.02em;
+    }
+
+    .aff-calc-box-val.green {
+      color: var(--text-primary);
+    }
+
+    .aff-calc-foot {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Section cards */
+    .aff-section {
+      margin-top: 28px;
+    }
+
+    .aff-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 24px;
+    }
+
+    .aff-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .aff-card-title {
+      font-family: var(--font-sans);
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+
+    .aff-card-desc {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    /* KPI Row */
+    .aff-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 860px) {
+      .aff-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 500px) {
+      .aff-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .aff-kpi {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .aff-kpi-label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+
+    .aff-kpi-value {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .aff-kpi-value.green {
+      color: var(--text-primary);
+    }
+
+    .aff-kpi-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Link Generator */
+    .aff-gen-form {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .aff-input {
+      flex: 1;
+      min-width: 220px;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .aff-input:focus {
+      border-color: var(--text-primary);
+    }
+
+    .aff-select {
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      min-width: 170px;
+    }
+
+    .aff-btn-primary {
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: var(--ink-pill-bg);
+      color: var(--ink-pill-fg);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.15s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .aff-btn-primary:hover {
+      opacity: 0.88;
+    }
+
+    .aff-btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .aff-btn-secondary {
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .aff-btn-secondary:hover {
+      background: var(--bg-surface-hover);
+    }
+
+    .aff-btn-sm {
+      height: 32px;
+      padding: 0 11px;
+      font-size: 12.5px;
+      border-radius: 8px;
+    }
+
+    .aff-btn-danger {
+      color: var(--accent-crimson);
+      border-color: rgba(239, 68, 68, 0.25);
+    }
+
+    .aff-spotlight {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 13px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .aff-spotlight.visible {
+      display: flex;
+    }
+
+    .aff-spotlight-url {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: var(--text-primary);
+      word-break: break-all;
+    }
+
+    /* Tables */
+    .aff-table-wrap {
+      overflow-x: auto;
+      margin-top: 8px;
+    }
+
+    .aff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    .aff-table th {
+      text-align: left;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-weight: 600;
+    }
+
+    .aff-table td {
+      padding: 13px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    .aff-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .aff-code-pill {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    .aff-url-cell {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      max-width: 310px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .aff-status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: capitalize;
+    }
+
+    .aff-status-pending {
+      background: rgba(245, 158, 11, 0.14);
+      color: #f59e0b;
+    }
+
+    .aff-status-paid {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .aff-status-refunded {
+      background: rgba(239, 68, 68, 0.14);
+      color: var(--accent-crimson);
+    }
+
+    .aff-empty {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    /* Guest Gate */
+    .aff-gate {
+      text-align: center;
+      padding: 44px 24px;
+      border-radius: 20px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-strong);
+    }
+
+    .aff-gate h2 {
+      font-family: var(--font-sans);
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .aff-gate p {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+      max-width: 500px;
+      margin: 0 auto 22px;
+    }
+
+    /* Steps Strip */
+    .aff-steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 28px;
+    }
+
+    @media (max-width: 780px) {
+      .aff-steps-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .aff-step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 22px;
+    }
+
+    .aff-step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .aff-step-card h3 {
+      font-family: var(--font-sans);
+      font-size: 15.5px;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      margin-bottom: 6px;
+    }
+
+    .aff-step-card p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .aff-row-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .aff-inline-msg {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text-primary);
+      display: none;
+    }
+
+    .aff-inline-msg.error {
+      color: var(--accent-crimson);
+    }
+  </style>
+</head>
+<body class="aff-page">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="ok-topbar">
+    <div class="ok-topbar-inner">
+      <div class="ok-topbar-left">
+        <a href="/" class="ok-brand" title="FrameVault Home">
+          <svg class="ok-brand-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="2" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="9.25" y="2" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1.2" opacity="0.5"/>
+            <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="2" y="16.5" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1.2"/>
+          </svg>
+          <span class="ok-brand-title">FrameVault</span>
+        </a>
+
+        <nav class="ok-top-links" aria-label="Affiliate Navigation">
+          <a href="/" class="ok-top-link" style="text-decoration:none;">Library</a>
+          <a href="/affiliate" class="ok-top-link active" style="text-decoration:none;">Affiliates</a>
+          <a href="/privacy" class="ok-top-link" style="text-decoration:none;">Privacy</a>
+        </nav>
+      </div>
+
+      <div class="ok-topbar-actions">
+        <button class="ok-theme-btn" id="btnAffThemeToggle" type="button" title="Toggle Light / Dark theme" aria-label="Toggle color theme">
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+
+        <button class="ok-btn-secondary" id="btnAffTopSignIn" type="button">Sign in</button>
+        <div id="affTopUserWrap" style="display:none; align-items:center; gap:8px;">
+          <span id="affTopUserEmail" style="font-size:13px; color:var(--text-secondary); max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+          <button class="ok-btn-secondary" id="btnAffSignOut" type="button">Sign out</button>
+        </div>
+        <a href="/" class="ok-cta-blue" style="text-decoration:none;">Browse Components</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="aff-wrap">
+    <!-- HERO + 40% EARNINGS CALCULATOR -->
+    <section class="aff-hero">
+      <div>
+        <div class="aff-eyebrow">
+          <span class="aff-eyebrow-dot"></span>
+          <span>Creator Affiliate Program · 40% Commission</span>
+        </div>
+        <h1 class="aff-title">
+          Generate random links. Earn <span class="aff-title-accent">40%</span> on every paid customer.
+        </h1>
+        <p class="aff-subtitle">
+          Share FrameVault with developers, designers, and vibe-coders. Create unique random referral links for each video, post, or newsletter—whenever someone subscribes through your link, 40% of the fee is automatically credited to you.
+        </p>
+
+        <div class="aff-hero-perks">
+          <div class="aff-perk-pill"><strong>40%</strong>&nbsp;Revenue Share</div>
+          <div class="aff-perk-pill"><strong>30-Day</strong>&nbsp;Signed Cookie Tracking</div>
+          <div class="aff-perk-pill"><strong>Unlimited</strong>&nbsp;Random Links</div>
+        </div>
+
+        <div class="aff-hero-actions">
+          <button type="button" class="aff-btn-primary" id="btnHeroPrimaryCta">
+            Get Your Referral Link
+          </button>
+          <a href="#howItWorks" class="aff-btn-secondary">How it works</a>
+        </div>
+      </div>
+
+      <div class="aff-calc-card" aria-label="40% Affiliate Earnings Calculator">
+        <div class="aff-calc-head">
+          <span class="aff-calc-title">40% Commission Calculator</span>
+          <span class="aff-rate-badge">40% PER SALE</span>
+        </div>
+
+        <div class="aff-calc-slider-row">
+          <span>Paid customers referred / month</span>
+          <span class="aff-calc-count" id="calcCustomersVal">25</span>
+        </div>
+        <input type="range" id="calcSlider" class="aff-slider" min="1" max="250" value="25" aria-label="Number of referred customers per month">
+
+        <div class="aff-calc-grid">
+          <div class="aff-calc-box">
+            <div class="aff-calc-box-label">Monthly Earnings (40%)</div>
+            <div class="aff-calc-box-val green" id="calcMonthlyVal">$50.00</div>
+          </div>
+          <div class="aff-calc-box">
+            <div class="aff-calc-box-label">Yearly Earnings (40%)</div>
+            <div class="aff-calc-box-val" id="calcYearlyVal">$600.00</div>
+          </div>
+        </div>
+
+        <div class="aff-calc-foot">
+          <span>Subscription fee: <strong id="calcPlanPrice">$4.99</strong></span>
+          <span>Your 40% cut: <strong id="calcPerSaleVal">$2.00</strong> / customer</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUEST SIGN-IN GATE (SHOWN WHEN LOGGED OUT) -->
+    <section class="aff-section" id="affGuestGate">
+      <div class="aff-gate">
+        <h2>Start generating random affiliate links</h2>
+        <p>
+          Sign in or create a free FrameVault creator account to generate random referral links, track clicks in real time, and monitor your 40% commissions.
+        </p>
+        <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+          <button type="button" class="aff-btn-primary" id="btnGateSignUp">Create Creator Account</button>
+          <button type="button" class="aff-btn-secondary" id="btnGateSignIn">Sign in to Dashboard</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CREATOR DASHBOARD (SHOWN WHEN SIGNED IN) -->
+    <section class="aff-section" id="affDashboard" style="display:none;">
+      <!-- KPI CARDS -->
+      <div class="aff-kpi-grid">
+        <div class="aff-kpi">
+          <div class="aff-kpi-label">Total Earned (40%)</div>
+          <div class="aff-kpi-value green" id="kpiTotalEarned">$0.00</div>
+          <div class="aff-kpi-sub" id="kpiPaidSub">Paid out: $0.00</div>
+        </div>
+        <div class="aff-kpi">
+          <div class="aff-kpi-label">Pending Payout</div>
+          <div class="aff-kpi-value" id="kpiPending">$0.00</div>
+          <div class="aff-kpi-sub">40% of active referrals</div>
+        </div>
+        <div class="aff-kpi">
+          <div class="aff-kpi-label">Paid Customers</div>
+          <div class="aff-kpi-value" id="kpiConversions">0</div>
+          <div class="aff-kpi-sub" id="kpiConvRate">0% click-to-paid rate</div>
+        </div>
+        <div class="aff-kpi">
+          <div class="aff-kpi-label">Total Link Clicks</div>
+          <div class="aff-kpi-value" id="kpiClicks">0</div>
+          <div class="aff-kpi-sub" id="kpiLinksCount">0 active random links</div>
+        </div>
+      </div>
+
+      <!-- RANDOM LINK GENERATOR -->
+      <div class="aff-card" id="linkGeneratorCard">
+        <div class="aff-card-header">
+          <div>
+            <h2 class="aff-card-title">Generate a Random Affiliate Link</h2>
+            <p class="aff-card-desc">
+              Each click generates a cryptographically random referral link tied to your account. Label it by channel to track which post converts best.
+            </p>
+          </div>
+          <span class="aff-rate-badge">40% Commission Active</span>
+        </div>
+
+        <form class="aff-gen-form" id="generateLinkForm">
+          <input
+            type="text"
+            id="linkLabelInput"
+            class="aff-input"
+            maxlength="60"
+            placeholder="Optional label (e.g. YouTube Bio, X Thread, Newsletter)"
+          >
+          <button type="submit" class="aff-btn-primary" id="btnGenerateRandomLink">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
+            <span>Generate Random Link</span>
+          </button>
+        </form>
+
+        <div class="aff-spotlight" id="newLinkSpotlight">
+          <div>
+            <div style="font-size:11.5px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:4px;">
+              New Random Referral Link Ready
+            </div>
+            <div class="aff-spotlight-url" id="spotlightUrl"></div>
+          </div>
+          <div class="aff-row-actions">
+            <button type="button" class="aff-btn-primary aff-btn-sm" id="btnCopySpotlight">Copy Link</button>
+            <a href="#" target="_blank" rel="noopener" class="aff-btn-secondary aff-btn-sm" id="btnTestSpotlight">Open</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- GENERATED LINKS TABLE -->
+      <div class="aff-card aff-section">
+        <div class="aff-card-header">
+          <div>
+            <h2 class="aff-card-title">Your Referral Links</h2>
+            <p class="aff-card-desc">Share any link below. Visitors who purchase within 30 days automatically credit 40% to your account.</p>
+          </div>
+        </div>
+
+        <div class="aff-table-wrap">
+          <table class="aff-table" id="linksTable">
+            <thead>
+              <tr>
+                <th>Code &amp; Label</th>
+                <th>Referral URL</th>
+                <th>Clicks</th>
+                <th>Paid Customers</th>
+                <th>40% Earned</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="linksTableBody">
+              <tr><td colspan="6" class="aff-empty">No links generated yet. Click "Generate Random Link" above to create your first one.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- COMMISSIONS LEDGER -->
+      <div class="aff-card aff-section">
+        <div class="aff-card-header">
+          <div>
+            <h2 class="aff-card-title">Referred Paid Customers &amp; 40% Commissions</h2>
+            <p class="aff-card-desc">Every paid customer attributed to your links appears here automatically upon successful payment.</p>
+          </div>
+        </div>
+
+        <div class="aff-table-wrap">
+          <table class="aff-table" id="referralsTable">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Link Code</th>
+                <th>Subscription Fee</th>
+                <th>Your 40% Cut</th>
+                <th>Status</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="referralsTableBody">
+              <tr><td colspan="6" class="aff-empty">No paid referrals yet. Share your generated link to start earning 40% per customer.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PAYOUT PREFERENCES -->
+      <div class="aff-card aff-section">
+        <div class="aff-card-header">
+          <div>
+            <h2 class="aff-card-title">Payout Details</h2>
+            <p class="aff-card-desc">Tell us where to send your 40% affiliate payouts.</p>
+          </div>
+        </div>
+
+        <form class="aff-gen-form" id="payoutProfileForm">
+          <select id="payoutMethodSelect" class="aff-select" aria-label="Payout method">
+            <option value="paypal">PayPal</option>
+            <option value="upi">UPI (India)</option>
+            <option value="wise">Wise</option>
+            <option value="bank">Bank Transfer</option>
+            <option value="stripe">Stripe</option>
+          </select>
+          <input
+            type="text"
+            id="payoutDetailsInput"
+            class="aff-input"
+            maxlength="180"
+            placeholder="Enter PayPal email, UPI ID (name@upi), or payout handle"
+          >
+          <button type="submit" class="aff-btn-primary" id="btnSavePayout">Save Payout Details</button>
+        </form>
+        <div class="aff-inline-msg" id="payoutSaveMsg"></div>
+      </div>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section class="aff-section" id="howItWorks">
+      <div class="aff-steps-grid">
+        <div class="aff-step-card">
+          <span class="aff-step-num">01</span>
+          <h3>Generate Random Links</h3>
+          <p>Create as many random referral links as you want—one for YouTube, one for X, one for your blog—with instant click tracking.</p>
+        </div>
+        <div class="aff-step-card">
+          <span class="aff-step-num">02</span>
+          <h3>30-Day Attribution</h3>
+          <p>When someone clicks your link, a signed 30-day attribution cookie is stored securely. Even if they buy later, you get credited.</p>
+        </div>
+        <div class="aff-step-card">
+          <span class="aff-step-num">03</span>
+          <h3>Earn 40% Automatically</h3>
+          <p>As soon as a referred visitor becomes a paid customer via Stripe or Razorpay, 40% of the subscription fee is logged to your dashboard.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- AUTH MODAL (SIGN IN / SIGN UP RIGHT ON THE AFFILIATE PAGE) -->
+  <div class="ok-checkout-backdrop" id="affAuthBackdrop" role="dialog" aria-modal="true" aria-labelledby="affAuthTitle">
+    <div class="ok-checkout-modal ok-auth-modal">
+      <div class="ok-checkout-header">
+        <div>
+          <span class="ok-pill-pro">Creator Partner Account</span>
+          <h3 class="ok-checkout-title" id="affAuthTitle">Sign in to Affiliates</h3>
+        </div>
+        <button type="button" class="ok-icon-btn" id="btnCloseAffAuth">Close</button>
+      </div>
+
+      <div class="ok-auth-tabs" role="tablist">
+        <button type="button" class="ok-auth-tab active" id="affTabSignIn" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" class="ok-auth-tab" id="affTabSignUp" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <div id="affGoogleWrap" style="display:none; margin-bottom:14px;">
+        <a href="/api/auth/google" class="ok-google-btn" style="text-decoration:none; justify-content:center;">
+          <span>Continue with Google</span>
+        </a>
+        <div class="ok-auth-divider"><span>or continue with email</span></div>
+      </div>
+
+      <form id="affAuthForm" class="ok-checkout-form">
+        <div class="ok-form-group" id="affNameGroup" style="display:none;">
+          <label for="affNameInput">Creator name</label>
+          <input type="text" id="affNameInput" class="ok-co-input" placeholder="Alex Rivera" maxlength="80">
+        </div>
+
+        <div class="ok-form-group">
+          <label for="affEmailInput">Email address</label>
+          <input type="email" id="affEmailInput" class="ok-co-input" placeholder="creator@studio.dev" autocomplete="email" required>
+        </div>
+
+        <div class="ok-form-group">
+          <label for="affPasswordInput">Password</label>
+          <input type="password" id="affPasswordInput" class="ok-co-input" placeholder="At least 8 characters" minlength="8" maxlength="128" required>
+        </div>
+
+        <div class="ok-checkout-error" id="affAuthError" style="display:none;"></div>
+
+        <button type="submit" class="ok-cta-blue ok-checkout-submit" id="btnAffAuthSubmit">
+          Sign in with Email
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="ok-toast" id="affToast"></div>
+
+  <script>
+    (function () {
+      const state = {
+        authenticated: false,
+        user: null,
+        commissionRate: 0.4,
+        priceCents: 499,
+        currency: 'USD',
+        priceDisplay: '$4.99',
+        googleAuthConfigured: false,
+        authMode: 'signin',
+        latestUrl: ''
+      };
+
+      const els = {
+        themeBtn: document.getElementById('btnAffThemeToggle'),
+        topSignInBtn: document.getElementById('btnAffTopSignIn'),
+        topUserWrap: document.getElementById('affTopUserWrap'),
+        topUserEmail: document.getElementById('affTopUserEmail'),
+        signOutBtn: document.getElementById('btnAffSignOut'),
+        heroPrimaryCta: document.getElementById('btnHeroPrimaryCta'),
+        calcSlider: document.getElementById('calcSlider'),
+        calcCustomersVal: document.getElementById('calcCustomersVal'),
+        calcMonthlyVal: document.getElementById('calcMonthlyVal'),
+        calcYearlyVal: document.getElementById('calcYearlyVal'),
+        calcPlanPrice: document.getElementById('calcPlanPrice'),
+        calcPerSaleVal: document.getElementById('calcPerSaleVal'),
+        guestGate: document.getElementById('affGuestGate'),
+        dashboard: document.getElementById('affDashboard'),
+        btnGateSignUp: document.getElementById('btnGateSignUp'),
+        btnGateSignIn: document.getElementById('btnGateSignIn'),
+        kpiTotalEarned: document.getElementById('kpiTotalEarned'),
+        kpiPaidSub: document.getElementById('kpiPaidSub'),
+        kpiPending: document.getElementById('kpiPending'),
+        kpiConversions: document.getElementById('kpiConversions'),
+        kpiConvRate: document.getElementById('kpiConvRate'),
+        kpiClicks: document.getElementById('kpiClicks'),
+        kpiLinksCount: document.getElementById('kpiLinksCount'),
+        generateLinkForm: document.getElementById('generateLinkForm'),
+        linkLabelInput: document.getElementById('linkLabelInput'),
+        btnGenerateRandomLink: document.getElementById('btnGenerateRandomLink'),
+        newLinkSpotlight: document.getElementById('newLinkSpotlight'),
+        spotlightUrl: document.getElementById('spotlightUrl'),
+        btnCopySpotlight: document.getElementById('btnCopySpotlight'),
+        btnTestSpotlight: document.getElementById('btnTestSpotlight'),
+        linksTableBody: document.getElementById('linksTableBody'),
+        referralsTableBody: document.getElementById('referralsTableBody'),
+        payoutProfileForm: document.getElementById('payoutProfileForm'),
+        payoutMethodSelect: document.getElementById('payoutMethodSelect'),
+        payoutDetailsInput: document.getElementById('payoutDetailsInput'),
+        payoutSaveMsg: document.getElementById('payoutSaveMsg'),
+        authBackdrop: document.getElementById('affAuthBackdrop'),
+        btnCloseAffAuth: document.getElementById('btnCloseAffAuth'),
+        affTabSignIn: document.getElementById('affTabSignIn'),
+        affTabSignUp: document.getElementById('affTabSignUp'),
+        affAuthTitle: document.getElementById('affAuthTitle'),
+        affGoogleWrap: document.getElementById('affGoogleWrap'),
+        affNameGroup: document.getElementById('affNameGroup'),
+        affNameInput: document.getElementById('affNameInput'),
+        affEmailInput: document.getElementById('affEmailInput'),
+        affPasswordInput: document.getElementById('affPasswordInput'),
+        affAuthError: document.getElementById('affAuthError'),
+        affAuthForm: document.getElementById('affAuthForm'),
+        btnAffAuthSubmit: document.getElementById('btnAffAuthSubmit'),
+        toast: document.getElementById('affToast')
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!els.toast) return;
+        els.toast.textContent = msg;
+        els.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+      }
+
+      function formatMoney(cents, currency) {
+        const curr = String(currency || state.currency || 'USD').toUpperCase();
+        const major = Number(cents || 0) / 100;
+        const symbol = curr === 'INR' ? '₹' : curr === 'EUR' ? '€' : curr === 'GBP' ? '£' : '$';
+        return `${symbol}${major.toFixed(2)}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function updateCalculator() {
+        const count = Number(els.calcSlider.value || 25);
+        const perSaleCents = Math.round(state.priceCents * state.commissionRate);
+        const monthlyCents = perSaleCents * count;
+        const yearlyCents = monthlyCents * 12;
+        els.calcCustomersVal.textContent = String(count);
+        els.calcPlanPrice.textContent = state.priceDisplay;
+        els.calcPerSaleVal.textContent = formatMoney(perSaleCents, state.currency);
+        els.calcMonthlyVal.textContent = formatMoney(monthlyCents, state.currency);
+        els.calcYearlyVal.textContent = formatMoney(yearlyCents, state.currency);
+      }
+
+      function openAuthModal(mode) {
+        state.authMode = mode === 'signup' ? 'signup' : 'signin';
+        const isSignup = state.authMode === 'signup';
+        els.affTabSignIn.classList.toggle('active', !isSignup);
+        els.affTabSignUp.classList.toggle('active', isSignup);
+        els.affAuthTitle.textContent = isSignup ? 'Create Creator Account' : 'Sign in to Affiliates';
+        els.affNameGroup.style.display = isSignup ? 'block' : 'none';
+        els.btnAffAuthSubmit.textContent = isSignup ? 'Create Account & Join' : 'Sign in with Email';
+        els.affAuthError.style.display = 'none';
+        els.affGoogleWrap.style.display = state.googleAuthConfigured ? 'block' : 'none';
+        els.authBackdrop.classList.add('open');
+        setTimeout(() => els.affEmailInput.focus(), 50);
+      }
+
+      function closeAuthModal() {
+        els.authBackdrop.classList.remove('open');
+      }
+
+      async function copyText(text, successMsg) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(successMsg || 'Copied to clipboard!');
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast(successMsg || 'Copied to clipboard!');
+        }
+      }
+
+      function renderLinks(links) {
+        if (!Array.isArray(links) || links.length === 0) {
+          els.linksTableBody.innerHTML =
+            '<tr><td colspan="6" class="aff-empty">No links generated yet. Click "Generate Random Link" above to create your first one.</td></tr>';
+          return;
+        }
+        els.linksTableBody.innerHTML = links.map(link => {
+          const labelHtml = link.label
+            ? `<div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">${escapeHtml(link.label)}</div>`
+            : '';
+          return `
+            <tr>
+              <td>
+                <span class="aff-code-pill">${escapeHtml(link.code)}</span>
+                ${labelHtml}
+              </td>
+              <td>
+                <div class="aff-url-cell" title="${escapeHtml(link.url)}">${escapeHtml(link.url)}</div>
+              </td>
+              <td style="font-family:var(--font-mono);">${Number(link.clicks || 0)}</td>
+              <td style="font-family:var(--font-mono);">${Number(link.conversions || 0)}</td>
+              <td style="font-family:var(--font-mono); color:var(--text-primary); font-weight:600;">${formatMoney(link.earnedCents, state.currency)}</td>
+              <td>
+                <div class="aff-row-actions">
+                  <button type="button" class="aff-btn-secondary aff-btn-sm" data-copy-url="${escapeHtml(link.url)}">Copy</button>
+                  <button type="button" class="aff-btn-secondary aff-btn-sm aff-btn-danger" data-delete-code="${escapeHtml(link.code)}">Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderReferrals(referrals) {
+        if (!Array.isArray(referrals) || referrals.length === 0) {
+          els.referralsTableBody.innerHTML =
+            '<tr><td colspan="6" class="aff-empty">No paid referrals yet. Share your generated link to start earning 40% per customer.</td></tr>';
+          return;
+        }
+        els.referralsTableBody.innerHTML = referrals.map(ref => {
+          const statusClass =
+            ref.status === 'paid'
+              ? 'aff-status-paid'
+              : ref.status === 'refunded'
+                ? 'aff-status-refunded'
+                : 'aff-status-pending';
+          const dateStr = ref.createdAt ? new Date(ref.createdAt).toLocaleDateString() : '—';
+          return `
+            <tr>
+              <td>${escapeHtml(ref.customerEmail)}</td>
+              <td><span class="aff-code-pill">${escapeHtml(ref.affiliateCode)}</span></td>
+              <td style="font-family:var(--font-mono);">${formatMoney(ref.orderAmountCents, ref.currency)}</td>
+              <td style="font-family:var(--font-mono); color:var(--text-primary); font-weight:600;">${formatMoney(ref.commissionCents, ref.currency)}</td>
+              <td><span class="aff-status-badge ${statusClass}">${escapeHtml(ref.status)}</span></td>
+              <td style="color:var(--text-muted);">${escapeHtml(dateStr)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      async function loadAffiliateData() {
+        try {
+          const res = await fetch('/api/affiliate/me', { credentials: 'same-origin' });
+          const data = await res.json();
+          state.commissionRate = Number(data.commissionRate || 0.4);
+          state.priceCents = Number(data.priceCents || 499);
+          state.currency = String(data.currency || 'USD').toUpperCase();
+          state.priceDisplay = data.price || formatMoney(state.priceCents, state.currency);
+          state.googleAuthConfigured = Boolean(data.googleAuthConfigured);
+          state.authenticated = Boolean(data.authenticated);
+          state.user = data.user || null;
+
+          updateCalculator();
+
+          if (state.authenticated && state.user) {
+            els.topSignInBtn.style.display = 'none';
+            els.topUserWrap.style.display = 'inline-flex';
+            els.topUserEmail.textContent = state.user.email;
+            els.guestGate.style.display = 'none';
+            els.dashboard.style.display = 'block';
+            els.heroPrimaryCta.textContent = 'Generate Random Link';
+
+            const stats = data.stats || {};
+            els.kpiTotalEarned.textContent = formatMoney(stats.totalEarnedCents || 0, state.currency);
+            els.kpiPaidSub.textContent = `Paid out: ${formatMoney(stats.paidCents || 0, state.currency)}`;
+            els.kpiPending.textContent = formatMoney(stats.pendingCents || 0, state.currency);
+            els.kpiConversions.textContent = String(stats.totalConversions || 0);
+            els.kpiConvRate.textContent = `${stats.conversionRate || 0}% click-to-paid rate`;
+            els.kpiClicks.textContent = String(stats.totalClicks || 0);
+            els.kpiLinksCount.textContent = `${stats.totalLinks || 0} active random link${stats.totalLinks === 1 ? '' : 's'}`;
+
+            renderLinks(data.links || []);
+            renderReferrals(data.referrals || []);
+
+            if (data.payoutProfile) {
+              if (data.payoutProfile.payoutMethod) {
+                els.payoutMethodSelect.value = data.payoutProfile.payoutMethod;
+              }
+              els.payoutDetailsInput.value = data.payoutProfile.payoutDetails || '';
+            }
+          } else {
+            els.topSignInBtn.style.display = 'inline-flex';
+            els.topUserWrap.style.display = 'none';
+            els.guestGate.style.display = 'block';
+            els.dashboard.style.display = 'none';
+            els.heroPrimaryCta.textContent = 'Join Affiliate Program';
+          }
+        } catch (err) {
+          showToast('Could not load affiliate dashboard.');
+        }
+      }
+
+      // Theme toggle
+      els.themeBtn.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        try {
+          localStorage.setItem('fv_theme', isDark ? 'dark' : 'light');
+        } catch (_) {}
+      });
+
+      els.calcSlider.addEventListener('input', updateCalculator);
+
+      els.topSignInBtn.addEventListener('click', () => openAuthModal('signin'));
+      els.btnGateSignIn.addEventListener('click', () => openAuthModal('signin'));
+      els.btnGateSignUp.addEventListener('click', () => openAuthModal('signup'));
+      els.btnCloseAffAuth.addEventListener('click', closeAuthModal);
+      els.authBackdrop.addEventListener('click', (e) => {
+        if (e.target === els.authBackdrop) closeAuthModal();
+      });
+      els.affTabSignIn.addEventListener('click', () => openAuthModal('signin'));
+      els.affTabSignUp.addEventListener('click', () => openAuthModal('signup'));
+
+      els.heroPrimaryCta.addEventListener('click', () => {
+        if (state.authenticated) {
+          document.getElementById('linkGeneratorCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          els.linkLabelInput.focus();
+        } else {
+          openAuthModal('signup');
+        }
+      });
+
+      els.signOutBtn.addEventListener('click', async () => {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        showToast('Signed out');
+        await loadAffiliateData();
+      });
+
+      els.affAuthForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        els.affAuthError.style.display = 'none';
+        els.btnAffAuthSubmit.disabled = true;
+
+        const endpoint = state.authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+        const payload = {
+          email: els.affEmailInput.value.trim(),
+          password: els.affPasswordInput.value,
+          ...(state.authMode === 'signup' ? { name: els.affNameInput.value.trim() } : {})
+        };
+
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            els.affAuthError.textContent = data.error || 'Authentication failed.';
+            els.affAuthError.style.display = 'block';
+          } else {
+            closeAuthModal();
+            els.affAuthForm.reset();
+            showToast(state.authMode === 'signup' ? 'Creator account created!' : 'Welcome back!');
+            await loadAffiliateData();
+          }
+        } catch (_) {
+          els.affAuthError.textContent = 'Network error. Please try again.';
+          els.affAuthError.style.display = 'block';
+        } finally {
+          els.btnAffAuthSubmit.disabled = false;
+        }
+      });
+
+      // Generate random link
+      els.generateLinkForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        els.btnGenerateRandomLink.disabled = true;
+        try {
+          const res = await fetch('/api/affiliate/links', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ label: els.linkLabelInput.value.trim() })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.error || 'Could not generate link.');
+            return;
+          }
+          state.latestUrl = data.link.url;
+          els.spotlightUrl.textContent = data.link.url;
+          els.btnTestSpotlight.href = data.link.url;
+          els.newLinkSpotlight.classList.add('visible');
+          els.linkLabelInput.value = '';
+          showToast('Random referral link generated!');
+          await loadAffiliateData();
+        } catch (_) {
+          showToast('Failed to generate referral link.');
+        } finally {
+          els.btnGenerateRandomLink.disabled = false;
+        }
+      });
+
+      els.btnCopySpotlight.addEventListener('click', () => {
+        if (state.latestUrl) copyText(state.latestUrl, 'Referral link copied!');
+      });
+
+      // Copy / Delete actions in table
+      els.linksTableBody.addEventListener('click', async (e) => {
+        const copyBtn = e.target.closest('[data-copy-url]');
+        if (copyBtn) {
+          copyText(copyBtn.getAttribute('data-copy-url'), 'Referral link copied!');
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-code]');
+        if (delBtn) {
+          const code = delBtn.getAttribute('data-delete-code');
+          delBtn.disabled = true;
+          try {
+            const res = await fetch(`/api/affiliate/links/${encodeURIComponent(code)}`, {
+              method: 'DELETE',
+              credentials: 'same-origin'
+            });
+            if (res.ok) {
+              showToast(`Deleted link ${code}`);
+              await loadAffiliateData();
+            } else {
+              const d = await res.json().catch(() => ({}));
+              showToast(d.error || 'Failed to delete link');
+            }
+          } catch (_) {
+            showToast('Network error deleting link');
+          }
+        }
+      });
+
+      // Save payout profile
+      els.payoutProfileForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        els.payoutSaveMsg.style.display = 'none';
+        try {
+          const res = await fetch('/api/affiliate/payout-profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              payoutMethod: els.payoutMethodSelect.value,
+              payoutDetails: els.payoutDetailsInput.value.trim()
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            els.payoutSaveMsg.textContent = data.error || 'Could not save payout details.';
+            els.payoutSaveMsg.className = 'aff-inline-msg error';
+            els.payoutSaveMsg.style.display = 'block';
+          } else {
+            els.payoutSaveMsg.textContent = 'Payout details saved successfully.';
+            els.payoutSaveMsg.className = 'aff-inline-msg';
+            els.payoutSaveMsg.style.display = 'block';
+            showToast('Payout details saved!');
+          }
+        } catch (_) {
+          showToast('Network error saving payout details.');
+        }
+      });
+
+      loadAffiliateData();
+    })();
+  </script>
+</body>
+</html>

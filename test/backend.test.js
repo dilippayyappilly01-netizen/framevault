@@ -1635,3 +1635,184 @@ test('CLI Registry (/api/cli/install & /r/*) supports pnpm, npm, yarn, bun with 
     await srv.close();
   }
 });
+
+test('Affiliate program: random link generation, click tracking, 40% commission on paid checkout, self-referral guard, and payout management', async () => {
+  const srv = await startTestServer({
+    NODE_ENV: 'development',
+    STRIPE_SECRET_KEY: '',
+    STRIPE_WEBHOOK_SECRET: '',
+    RAZORPAY_KEY_ID: '',
+    RAZORPAY_KEY_SECRET: '',
+    RAZORPAY_WEBHOOK_SECRET: '',
+    LICENSE_PRICE_CENTS: '499',
+    LICENSE_CURRENCY: 'USD',
+    OWNER_LICENSE_KEY: 'owner-aff-secret-key'
+  });
+
+  try {
+    // 1. Public /affiliate page serves HTML with 40% commission program
+    const pageRes = await request(srv.baseUrl, '/affiliate');
+    assert.equal(pageRes.status, 200);
+    assert.ok(pageRes.text.includes('40%'));
+    assert.ok(pageRes.text.includes('Generate Random Link'));
+
+    // 2. Creator signs up and generates two distinct random affiliate links
+    const creatorSignup = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Creator One',
+        email: 'creator@example.com',
+        password: 'password123'
+      })
+    });
+    assert.equal(creatorSignup.status, 201);
+    const creatorCookie = extractCookie(creatorSignup.headers['set-cookie'], 'ok_session');
+
+    const link1Res = await request(srv.baseUrl, '/api/affiliate/links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: creatorCookie },
+      body: JSON.stringify({ label: 'YouTube Description' })
+    });
+    assert.equal(link1Res.status, 201);
+    const link1 = link1Res.json.link;
+    assert.ok(link1.code.startsWith('fv_'));
+    assert.equal(link1.commissionRate, 0.4);
+    assert.ok(link1.url.endsWith(`/ref/${link1.code}`));
+
+    const link2Res = await request(srv.baseUrl, '/api/affiliate/links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: creatorCookie },
+      body: JSON.stringify({ label: 'X Thread' })
+    });
+    assert.equal(link2Res.status, 201);
+    const link2 = link2Res.json.link;
+    assert.notEqual(link1.code, link2.code, 'Generated links must be random and unique');
+
+    // 3. Visitor clicks /ref/<code> -> gets 302 redirect + signed ok_ref cookie
+    const refRes = await request(srv.baseUrl, `/ref/${link1.code}`);
+    assert.equal(refRes.status, 302);
+    assert.equal(refRes.headers.location, '/');
+    const refCookie = extractCookie(refRes.headers['set-cookie'], 'ok_ref');
+    assert.ok(refCookie && refCookie.startsWith('ok_ref='));
+
+    // 4. Referred customer signs up and completes paid checkout ($4.99 = 499 cents)
+    const buyerSignup = await request(srv.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: refCookie },
+      body: JSON.stringify({
+        name: 'Paid Customer',
+        email: 'buyer@example.com',
+        password: 'password123'
+      })
+    });
+    assert.equal(buyerSignup.status, 201);
+    const buyerCookie = extractCookie(buyerSignup.headers['set-cookie'], 'ok_session');
+
+    const checkoutRes = await request(srv.baseUrl, '/api/checkout/complete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${buyerCookie}; ${refCookie}`
+      },
+      body: JSON.stringify({
+        cardholder: 'Paid Customer',
+        cardNumber: '4242 4242 4242 4242',
+        expiry: '12 / 28',
+        cvc: '424'
+      })
+    });
+    assert.equal(checkoutRes.status, 200);
+    assert.equal(checkoutRes.json.unlocked, true);
+
+    // 5. Self-referral guard: creator buying with their own referral cookie should NOT earn commission
+    const selfPayRes = await request(srv.baseUrl, '/api/checkout/complete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${creatorCookie}; ${refCookie}`
+      },
+      body: JSON.stringify({
+        cardholder: 'Creator One',
+        cardNumber: '4242 4242 4242 4242',
+        expiry: '12 / 28',
+        cvc: '424'
+      })
+    });
+    assert.equal(selfPayRes.status, 200);
+
+    // 6. Creator dashboard shows 1 click, 1 conversion, and 40% commission (Math.round(499 * 0.4) = 200 cents)
+    const dashRes = await request(srv.baseUrl, '/api/affiliate/me', {
+      headers: { Cookie: creatorCookie }
+    });
+    assert.equal(dashRes.status, 200);
+    assert.equal(dashRes.json.authenticated, true);
+    assert.equal(dashRes.json.commissionRate, 0.4);
+    assert.equal(dashRes.json.stats.totalLinks, 2);
+    assert.equal(dashRes.json.stats.totalClicks, 1);
+    assert.equal(dashRes.json.stats.totalConversions, 1);
+    assert.equal(dashRes.json.stats.pendingCents, 200);
+    assert.equal(dashRes.json.stats.totalEarnedCents, 200);
+    assert.equal(dashRes.json.referrals.length, 1);
+    assert.equal(dashRes.json.referrals[0].commissionCents, 200);
+    assert.equal(dashRes.json.referrals[0].status, 'pending');
+
+    // 7. Creator saves payout profile
+    const payoutRes = await request(srv.baseUrl, '/api/affiliate/payout-profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: creatorCookie },
+      body: JSON.stringify({ payoutMethod: 'paypal', payoutDetails: 'creator@example.com' })
+    });
+    assert.equal(payoutRes.status, 200);
+    assert.equal(payoutRes.json.payoutProfile.payoutMethod, 'paypal');
+
+    // 8. Non-owner requests to /api/admin/affiliates are strictly rejected with 401
+    const unauthAdminRes = await request(srv.baseUrl, '/api/admin/affiliates', {
+      headers: { Cookie: creatorCookie }
+    });
+    assert.equal(unauthAdminRes.status, 401);
+
+    const wrongKeyAdminRes = await request(srv.baseUrl, '/api/admin/affiliates', {
+      headers: { 'x-owner-key': 'wrong-key' }
+    });
+    assert.equal(wrongKeyAdminRes.status, 401);
+
+    // Owner console HTML includes the private Affiliate Payouts tab
+    const ownerConsoleRes = await request(srv.baseUrl, '/analytics');
+    assert.equal(ownerConsoleRes.status, 200);
+    assert.ok(ownerConsoleRes.text.includes('Affiliate Payouts'));
+
+    // Owner can view admin overview and mark referral as paid
+    const adminRes = await request(srv.baseUrl, '/api/admin/affiliates', {
+      headers: { 'x-owner-key': 'owner-aff-secret-key' }
+    });
+    assert.equal(adminRes.status, 200);
+    assert.equal(adminRes.json.summary.totalConversions, 1);
+    assert.equal(adminRes.json.summary.pendingCents, 200);
+
+    const referralId = adminRes.json.referrals[0].referralId;
+    const markPaidRes = await request(srv.baseUrl, '/api/admin/affiliates/mark-paid', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-owner-key': 'owner-aff-secret-key' },
+      body: JSON.stringify({ referralId })
+    });
+    assert.equal(markPaidRes.status, 200);
+    assert.equal(markPaidRes.json.referral.status, 'paid');
+
+    const dashAfterPaid = await request(srv.baseUrl, '/api/affiliate/me', {
+      headers: { Cookie: creatorCookie }
+    });
+    assert.equal(dashAfterPaid.json.stats.pendingCents, 0);
+    assert.equal(dashAfterPaid.json.stats.paidCents, 200);
+
+    // 9. Creator can delete an unused link
+    const delRes = await request(srv.baseUrl, `/api/affiliate/links/${link2.code}`, {
+      method: 'DELETE',
+      headers: { Cookie: creatorCookie }
+    });
+    assert.equal(delRes.status, 200);
+    assert.equal(delRes.json.deleted, true);
+  } finally {
+    await srv.close();
+  }
+});

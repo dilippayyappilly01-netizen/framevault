@@ -19,7 +19,8 @@ async function createOrder(config, options = {}) {
     receipt,
     notes: {
       product: 'framevault_all_access',
-      ...(options.email ? { email: String(options.email).trim().toLowerCase() } : {})
+      ...(options.email ? { email: String(options.email).trim().toLowerCase() } : {}),
+      ...(options.affiliateCode ? { affiliate_code: String(options.affiliateCode).trim().slice(0, 40) } : {})
     }
   };
 

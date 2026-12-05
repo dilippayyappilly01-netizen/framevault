@@ -132,6 +132,14 @@ function renderAnalyticsDashboardHtml() {
     .tag-component_view { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; }
     .tag-checkout_open { background: rgba(34, 197, 94, 0.16); color: #86efac; }
     .tag-canvas_open { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .tag-pending { background: rgba(255, 255, 255, 0.08); color: #e4e4e7; border: 1px solid var(--border-strong); }
+    .tag-paid { background: #fafafa; color: #09090b; }
+    .tag-refunded { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
+    .btn-mark-paid { background: #fafafa; color: #09090b; border-color: #fafafa; font-weight: 600; }
+    .btn-mark-paid:hover { opacity: 0.88; background: #fafafa; }
+    .btn-mark-paid:disabled { opacity: 0.5; cursor: not-allowed; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .hidden { display: none !important; }
     .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
   </style>
@@ -140,10 +148,14 @@ function renderAnalyticsDashboardHtml() {
   <div class="wrap">
     <header>
       <div class="brand">
-        <h1>FrameVault Analytics</h1>
-        <span class="pill">First-Party · Private</span>
+        <h1>FrameVault Owner Console</h1>
+        <span class="pill">Owner Only · Private</span>
       </div>
       <div class="controls">
+        <div class="seg" id="sectionTabs">
+          <button type="button" data-section="analytics" class="active">Analytics</button>
+          <button type="button" data-section="affiliates">Affiliate Payouts</button>
+        </div>
         <div class="seg" id="rangeTabs">
           <button type="button" data-days="7">7d</button>
           <button type="button" data-days="30" class="active">30d</button>
@@ -156,15 +168,16 @@ function renderAnalyticsDashboardHtml() {
 
     <section id="authGate" class="auth-card hidden">
       <h2>Owner Access Required</h2>
-      <p>Enter your <code>OWNER_LICENSE_KEY</code> (from Render Environment Variables) to view site analytics.</p>
+      <p>Enter your <code>OWNER_LICENSE_KEY</code> (from <code>.env</code> or Render Environment Variables) to view private analytics and affiliate payouts.</p>
       <form id="authForm">
         <input type="password" id="ownerKeyInput" placeholder="Enter OWNER_LICENSE_KEY" autocomplete="current-password" required>
-        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Unlock Analytics</button>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Unlock Owner Console</button>
       </form>
       <div class="auth-err" id="authErr"></div>
     </section>
 
     <main id="dashboard" class="hidden">
+      <div id="analyticsSection">
       <div class="kpi-grid">
         <div class="kpi">
           <div class="kpi-label"><span class="dot-live"></span>Live Now (5m)</div>
@@ -233,6 +246,80 @@ function renderAnalyticsDashboardHtml() {
           </table>
         </div>
       </div>
+      </div>
+
+      <!-- OWNER-ONLY AFFILIATE PAYOUTS PANEL -->
+      <div id="affiliatesSection" class="hidden">
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Pending Payouts (40% Owed)</div>
+            <div class="kpi-val mono" id="affPending">$0.00</div>
+            <div class="kpi-sub">ready to send to creators</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Total Paid Out</div>
+            <div class="kpi-val mono" id="affPaid">$0.00</div>
+            <div class="kpi-sub" id="affTotalComm">All-time 40%: $0.00</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Paid Referrals</div>
+            <div class="kpi-val mono" id="affConversions">0</div>
+            <div class="kpi-sub" id="affClicks">0 total referral clicks</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Active Creators</div>
+            <div class="kpi-val mono" id="affCreatorsCount">0</div>
+            <div class="kpi-sub" id="affLinksCount">0 active random links</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Creators &amp; Saved Payout Destinations</div>
+            <div class="card-meta">Owner-only view · Copy UPI / PayPal / Bank details to pay creators</div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Creator Email</th>
+                  <th>Payout Method</th>
+                  <th>Payout Details</th>
+                  <th>Links / Clicks</th>
+                  <th>Paid Sales</th>
+                  <th>Pending (40%)</th>
+                  <th>Paid Out</th>
+                </tr>
+              </thead>
+              <tbody id="affCreatorsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Referral Commissions Ledger</div>
+            <div class="card-meta">Click "Mark Paid" after transferring the 40% payout to the creator</div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Creator</th>
+                  <th>Customer</th>
+                  <th>Code</th>
+                  <th>Order Fee</th>
+                  <th>40% Cut</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="affReferralsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -240,6 +327,7 @@ function renderAnalyticsDashboardHtml() {
     (function () {
       const qs = new URLSearchParams(window.location.search);
       let ownerKey = qs.get('key') || sessionStorage.getItem('fv_analytics_key') || '';
+      let activeSection = qs.get('tab') === 'affiliates' ? 'affiliates' : 'analytics';
       if (qs.get('key')) {
         sessionStorage.setItem('fv_analytics_key', qs.get('key'));
         history.replaceState(null, '', window.location.pathname);
@@ -249,29 +337,112 @@ function renderAnalyticsDashboardHtml() {
       const authGate = document.getElementById('authGate');
       const dashboard = document.getElementById('dashboard');
       const authErr = document.getElementById('authErr');
+      const analyticsSection = document.getElementById('analyticsSection');
+      const affiliatesSection = document.getElementById('affiliatesSection');
+      const rangeTabs = document.getElementById('rangeTabs');
 
       function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
       }
 
-      async function loadData() {
+      function fmtMoney(cents, currency) {
+        const curr = String(currency || 'USD').toUpperCase();
+        const sym = curr === 'INR' ? '₹' : curr === 'EUR' ? '€' : curr === 'GBP' ? '£' : '$';
+        return sym + (Number(cents || 0) / 100).toFixed(2);
+      }
+
+      function applySectionTab() {
+        const isAff = activeSection === 'affiliates';
+        analyticsSection.classList.toggle('hidden', isAff);
+        affiliatesSection.classList.toggle('hidden', !isAff);
+        rangeTabs.classList.toggle('hidden', isAff);
+        document.querySelectorAll('#sectionTabs button').forEach(b => {
+          b.classList.toggle('active', b.dataset.section === activeSection);
+        });
+      }
+
+      function authHeaders() {
         const headers = {};
         if (ownerKey) headers['x-owner-key'] = ownerKey;
-        const res = await fetch('/api/admin/analytics?days=' + days, { headers, credentials: 'same-origin' });
-        if (res.status === 401 || res.status === 403) {
+        return headers;
+      }
+
+      async function loadData() {
+        applySectionTab();
+        const headers = authHeaders();
+        const [analyticsRes, affRes] = await Promise.all([
+          fetch('/api/admin/analytics?days=' + days, { headers, credentials: 'same-origin' }),
+          fetch('/api/admin/affiliates', { headers, credentials: 'same-origin' })
+        ]);
+        if (analyticsRes.status === 401 || analyticsRes.status === 403 || affRes.status === 401 || affRes.status === 403) {
           dashboard.classList.add('hidden');
           authGate.classList.remove('hidden');
           if (ownerKey) authErr.textContent = 'Invalid OWNER_LICENSE_KEY.';
           return;
         }
-        if (!res.ok) {
-          authErr.textContent = 'Error loading analytics (' + res.status + ')';
+        if (!analyticsRes.ok) {
+          authErr.textContent = 'Error loading analytics (' + analyticsRes.status + ')';
           return;
         }
-        const data = await res.json();
+        const data = await analyticsRes.json();
+        const affData = affRes.ok ? await affRes.json() : null;
         authGate.classList.add('hidden');
         dashboard.classList.remove('hidden');
         render(data);
+        if (affData) renderAffiliates(affData);
+      }
+
+      function renderAffiliates(aff) {
+        const s = aff.summary || {};
+        const defaultCurr = (aff.referrals && aff.referrals[0] && aff.referrals[0].currency) || 'usd';
+        document.getElementById('affPending').textContent = fmtMoney(s.pendingCents || 0, defaultCurr);
+        document.getElementById('affPaid').textContent = fmtMoney(s.paidCents || 0, defaultCurr);
+        document.getElementById('affTotalComm').textContent = 'All-time 40%: ' + fmtMoney(s.totalCommissionCents || 0, defaultCurr);
+        document.getElementById('affConversions').textContent = s.totalConversions ?? 0;
+        document.getElementById('affClicks').textContent = (s.totalClicks ?? 0) + ' total referral clicks';
+        document.getElementById('affCreatorsCount').textContent = s.totalCreators ?? 0;
+        document.getElementById('affLinksCount').textContent = (s.totalLinks ?? 0) + ' active random links';
+
+        const creatorsBody = document.getElementById('affCreatorsBody');
+        const creators = aff.creators || [];
+        creatorsBody.innerHTML = creators.length
+          ? creators.map(c => {
+              const detailsCell = c.payoutDetails
+                ? '<span class="mono">' + esc(c.payoutDetails) + '</span> <button type="button" class="btn btn-sm" data-copy="' + esc(c.payoutDetails) + '">Copy</button>'
+                : '<span style="color:var(--muted);">Not set yet</span>';
+              return '<tr>' +
+                '<td>' + esc(c.creatorEmail) + '</td>' +
+                '<td>' + esc((c.payoutMethod || '—').toUpperCase()) + '</td>' +
+                '<td>' + detailsCell + '</td>' +
+                '<td class="mono">' + Number(c.linksCount || 0) + ' / ' + Number(c.clicks || 0) + '</td>' +
+                '<td class="mono">' + Number(c.conversions || 0) + '</td>' +
+                '<td class="mono" style="font-weight:600;">' + fmtMoney(c.pendingCents || 0, defaultCurr) + '</td>' +
+                '<td class="mono">' + fmtMoney(c.paidCents || 0, defaultCurr) + '</td>' +
+                '</tr>';
+            }).join('')
+          : '<tr><td colspan="7" class="empty">No affiliate creators yet.</td></tr>';
+
+        const refsBody = document.getElementById('affReferralsBody');
+        const refs = aff.referrals || [];
+        refsBody.innerHTML = refs.length
+          ? refs.map(r => {
+              const statusCls = r.status === 'paid' ? 'tag tag-paid' : r.status === 'refunded' ? 'tag tag-refunded' : 'tag tag-pending';
+              const actionBtn = r.status === 'pending'
+                ? '<button type="button" class="btn btn-sm btn-mark-paid" data-mark-paid="' + esc(r.referralId) + '">Mark Paid</button>'
+                : '<span style="color:var(--muted);">—</span>';
+              const when = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '—';
+              return '<tr>' +
+                '<td>' + esc(r.creatorEmail) + '</td>' +
+                '<td>' + esc(r.customerEmail) + '</td>' +
+                '<td class="mono">' + esc(r.affiliateCode) + '</td>' +
+                '<td class="mono">' + fmtMoney(r.orderAmountCents, r.currency) + '</td>' +
+                '<td class="mono" style="font-weight:600;">' + fmtMoney(r.commissionCents, r.currency) + '</td>' +
+                '<td><span class="' + statusCls + '">' + esc(r.status) + '</span></td>' +
+                '<td style="color:var(--muted);">' + esc(when) + '</td>' +
+                '<td>' + actionBtn + '</td>' +
+                '</tr>';
+            }).join('')
+          : '<tr><td colspan="8" class="empty">No paid affiliate referrals yet.</td></tr>';
       }
 
       function render(data) {
@@ -336,12 +507,55 @@ function renderAnalyticsDashboardHtml() {
         loadData();
       });
 
+      document.getElementById('sectionTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-section]');
+        if (!btn) return;
+        activeSection = btn.dataset.section || 'analytics';
+        applySectionTab();
+      });
+
       document.getElementById('rangeTabs').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-days]');
         if (!btn) return;
         days = Number(btn.dataset.days) || 30;
         document.querySelectorAll('#rangeTabs button').forEach(b => b.classList.toggle('active', b === btn));
         loadData();
+      });
+
+      document.getElementById('affCreatorsBody').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-copy]');
+        if (!btn) return;
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        } catch (_) {}
+      });
+
+      document.getElementById('affReferralsBody').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-mark-paid]');
+        if (!btn) return;
+        const referralId = btn.dataset.markPaid;
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          const res = await fetch('/api/admin/affiliates/mark-paid', {
+            method: 'POST',
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ referralId })
+          });
+          if (res.ok) {
+            await loadData();
+          } else {
+            btn.disabled = false;
+            btn.textContent = 'Mark Paid';
+          }
+        } catch (_) {
+          btn.disabled = false;
+          btn.textContent = 'Mark Paid';
+        }
       });
 
       document.getElementById('btnRefresh').addEventListener('click', loadData);

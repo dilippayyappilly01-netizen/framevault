@@ -172,13 +172,64 @@ function createTursoClient(config) {
           created_at TEXT NOT NULL,
           last_login_at TEXT
         )`
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS affiliate_links (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          code TEXT UNIQUE NOT NULL,
+          creator_user_id TEXT NOT NULL,
+          creator_email TEXT NOT NULL,
+          label TEXT NOT NULL DEFAULT '',
+          commission_rate REAL NOT NULL DEFAULT 0.4,
+          clicks INTEGER NOT NULL DEFAULT 0,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        )`
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS affiliate_referrals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          referral_id TEXT UNIQUE NOT NULL,
+          affiliate_code TEXT NOT NULL,
+          creator_user_id TEXT NOT NULL,
+          creator_email TEXT NOT NULL,
+          customer_email TEXT NOT NULL,
+          license_key TEXT UNIQUE NOT NULL,
+          payment_intent_id TEXT,
+          order_amount_cents INTEGER NOT NULL,
+          commission_rate REAL NOT NULL DEFAULT 0.4,
+          commission_cents INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'usd',
+          method TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TEXT NOT NULL,
+          paid_at TEXT,
+          refunded_at TEXT
+        )`
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS affiliate_profiles (
+          user_id TEXT PRIMARY KEY,
+          payout_method TEXT NOT NULL DEFAULT '',
+          payout_details TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL
+        )`
       }
     ];
 
     await executePipeline(schemaStatements);
 
     const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000).toISOString();
-    const [settingsRows, licenseRows, eventRows, analyticsRows, userRows] = await executePipeline([
+    const [
+      settingsRows,
+      licenseRows,
+      eventRows,
+      analyticsRows,
+      userRows,
+      affLinkRows,
+      affRefRows,
+      affProfileRows
+    ] = await executePipeline([
       { sql: 'SELECT key, value FROM settings' },
       {
         sql: 'SELECT license_key, email, amount_cents, currency, method, external_id, payment_intent_id, active, created_at, revoked_at FROM licenses ORDER BY id ASC'
@@ -190,6 +241,15 @@ function createTursoClient(config) {
       },
       {
         sql: 'SELECT user_id, email, name, avatar_url, password_hash, google_sub, email_verified, created_at, last_login_at FROM users ORDER BY id ASC'
+      },
+      {
+        sql: 'SELECT code, creator_user_id, creator_email, label, commission_rate, clicks, active, created_at FROM affiliate_links ORDER BY id ASC'
+      },
+      {
+        sql: 'SELECT referral_id, affiliate_code, creator_user_id, creator_email, customer_email, license_key, payment_intent_id, order_amount_cents, commission_rate, commission_cents, currency, method, status, created_at, paid_at, refunded_at FROM affiliate_referrals ORDER BY id ASC'
+      },
+      {
+        sql: 'SELECT user_id, payout_method, payout_details, updated_at FROM affiliate_profiles'
       }
     ]);
 
@@ -294,6 +354,97 @@ function createTursoClient(config) {
           );
         } catch (_) {
           // Skip conflicting user rows
+        }
+      }
+    }
+
+    if (Array.isArray(affLinkRows) && affLinkRows.length > 0) {
+      const upsertAffLink = localDb.prepare(`
+        INSERT INTO affiliate_links (
+          code, creator_user_id, creator_email, label, commission_rate, clicks, active, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(code) DO UPDATE SET
+          clicks = MAX(affiliate_links.clicks, excluded.clicks),
+          active = excluded.active
+      `);
+      for (const l of affLinkRows) {
+        if (!l || !l.code) continue;
+        try {
+          upsertAffLink.run(
+            String(l.code),
+            String(l.creator_user_id || ''),
+            String(l.creator_email || ''),
+            String(l.label || ''),
+            Number(l.commission_rate ?? 0.4),
+            Number(l.clicks || 0),
+            Number(l.active ? 1 : 0),
+            String(l.created_at || new Date().toISOString())
+          );
+        } catch (_) {
+          // Skip conflicting rows
+        }
+      }
+    }
+
+    if (Array.isArray(affRefRows) && affRefRows.length > 0) {
+      const upsertAffRef = localDb.prepare(`
+        INSERT INTO affiliate_referrals (
+          referral_id, affiliate_code, creator_user_id, creator_email, customer_email,
+          license_key, payment_intent_id, order_amount_cents, commission_rate,
+          commission_cents, currency, method, status, created_at, paid_at, refunded_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(license_key) DO UPDATE SET
+          status = excluded.status,
+          paid_at = excluded.paid_at,
+          refunded_at = excluded.refunded_at
+      `);
+      for (const r of affRefRows) {
+        if (!r || !r.referral_id || !r.license_key) continue;
+        try {
+          upsertAffRef.run(
+            String(r.referral_id),
+            String(r.affiliate_code || ''),
+            String(r.creator_user_id || ''),
+            String(r.creator_email || ''),
+            String(r.customer_email || ''),
+            String(r.license_key),
+            r.payment_intent_id != null ? String(r.payment_intent_id) : null,
+            Number(r.order_amount_cents || 0),
+            Number(r.commission_rate ?? 0.4),
+            Number(r.commission_cents || 0),
+            String(r.currency || 'usd'),
+            String(r.method || 'unknown'),
+            String(r.status || 'pending'),
+            String(r.created_at || new Date().toISOString()),
+            r.paid_at != null ? String(r.paid_at) : null,
+            r.refunded_at != null ? String(r.refunded_at) : null
+          );
+        } catch (_) {
+          // Skip conflicting rows
+        }
+      }
+    }
+
+    if (Array.isArray(affProfileRows) && affProfileRows.length > 0) {
+      const upsertAffProfile = localDb.prepare(`
+        INSERT INTO affiliate_profiles (user_id, payout_method, payout_details, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          payout_method = excluded.payout_method,
+          payout_details = excluded.payout_details,
+          updated_at = excluded.updated_at
+      `);
+      for (const p of affProfileRows) {
+        if (!p || !p.user_id) continue;
+        try {
+          upsertAffProfile.run(
+            String(p.user_id),
+            String(p.payout_method || ''),
+            String(p.payout_details || ''),
+            String(p.updated_at || new Date().toISOString())
+          );
+        } catch (_) {
+          // Skip conflicting rows
         }
       }
     }

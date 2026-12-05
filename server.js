@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 
 const { createConfig } = require('./backend/config');
-const { createDatabase, toPublicUser } = require('./backend/db');
+const { createDatabase, toPublicUser, AFFILIATE_COMMISSION_RATE } = require('./backend/db');
 const {
   isRequestSecure,
   hashPassword,
@@ -16,7 +16,9 @@ const {
   buildClearSessionCookieHeader,
   buildOAuthStateCookieHeader,
   buildClearOAuthStateCookieHeader,
+  buildAffiliateCookieHeader,
   verifyOAuthStateFromRequest,
+  verifyAffiliateCodeFromRequest,
   verifySessionFromRequest,
   verifyLicenseFromRequest
 } = require('./backend/auth');
@@ -60,7 +62,7 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2'
 };
 
-const PUBLIC_ROOT_FILES = new Set(['/index.html', '/privacy.html', '/styles.css', '/app.js', '/canvas.js', '/favicon.svg']);
+const PUBLIC_ROOT_FILES = new Set(['/index.html', '/privacy.html', '/affiliate.html', '/styles.css', '/app.js', '/canvas.js', '/favicon.svg']);
 const ALLOWED_DESIGN_ASSET_EXTS = new Set([
   '.jpg',
   '.jpeg',
@@ -572,6 +574,20 @@ function createAppServer(configOverrides = {}, deps = {}) {
                   : session.payment_intent?.id || null
               });
               license = issued.license;
+              const stripeRefCode =
+                session.metadata?.affiliate_code ||
+                verifyAffiliateCodeFromRequest(req, db.signingSecret);
+              if (stripeRefCode) {
+                db.recordAffiliateConversion({
+                  affiliateCode: stripeRefCode,
+                  customerEmail: license.email,
+                  licenseKey: license.licenseKey,
+                  paymentIntentId: license.paymentIntentId,
+                  orderAmountCents: license.amountCents,
+                  currency: license.currency,
+                  method: 'stripe'
+                });
+              }
               newCookieHeader = buildAccessCookieHeader(license.licenseKey, req, config, db.signingSecret);
               if (issued.created) {
                 sendLicenseReceiptEmail(config, license).catch(() => {});
@@ -631,10 +647,11 @@ function createAppServer(configOverrides = {}, deps = {}) {
       }
 
       const email = sessionUser.email;
+      const affiliateCode = verifyAffiliateCodeFromRequest(req, db.signingSecret);
 
       if (config.razorpayConfigured) {
         try {
-          const order = await razorpay.createOrder(config, { email });
+          const order = await razorpay.createOrder(config, { email, affiliateCode });
           return sendJson(req, res, config, 200, {
             mode: 'razorpay',
             keyId: config.razorpayKeyId,
@@ -655,7 +672,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
 
       if (config.stripeConfigured) {
         try {
-          const session = await createCheckoutSession(req, config, { email });
+          const session = await createCheckoutSession(req, config, { email, affiliateCode });
           return sendJson(req, res, config, 200, { mode: 'stripe', checkoutUrl: session.url });
         } catch (err) {
           return sendJson(req, res, config, 502, { error: err.message || 'Unable to reach Stripe API' });
@@ -734,6 +751,18 @@ function createAppServer(configOverrides = {}, deps = {}) {
         externalId: null
       });
       const { license } = issued;
+      const demoRefCode = verifyAffiliateCodeFromRequest(req, db.signingSecret);
+      if (demoRefCode) {
+        db.recordAffiliateConversion({
+          affiliateCode: demoRefCode,
+          customerEmail: license.email,
+          licenseKey: license.licenseKey,
+          paymentIntentId: license.paymentIntentId,
+          orderAmountCents: license.amountCents,
+          currency: license.currency,
+          method: 'demo-card'
+        });
+      }
       let emailSent = false;
       if (issued.created && config.resendApiKey) {
         const emailResult = await sendLicenseReceiptEmail(config, license).catch(() => ({ sent: false }));
@@ -833,6 +862,20 @@ function createAppServer(configOverrides = {}, deps = {}) {
           paymentIntentId: paymentId
         });
         license = issued.license;
+        const rzpRefCode =
+          payment.notes?.affiliate_code ||
+          verifyAffiliateCodeFromRequest(req, db.signingSecret);
+        if (rzpRefCode) {
+          db.recordAffiliateConversion({
+            affiliateCode: rzpRefCode,
+            customerEmail: license.email,
+            licenseKey: license.licenseKey,
+            paymentIntentId: license.paymentIntentId,
+            orderAmountCents: license.amountCents,
+            currency: license.currency,
+            method: 'razorpay'
+          });
+        }
         let emailSent = false;
         if (issued.created && config.resendApiKey) {
           const emailResult = await sendLicenseReceiptEmail(config, license).catch(() => ({ sent: false }));
@@ -919,6 +962,17 @@ function createAppServer(configOverrides = {}, deps = {}) {
               ? obj.payment_intent
               : obj.payment_intent?.id || null
           });
+          if (obj.metadata?.affiliate_code) {
+            db.recordAffiliateConversion({
+              affiliateCode: obj.metadata.affiliate_code,
+              customerEmail: issued.license.email,
+              licenseKey: issued.license.licenseKey,
+              paymentIntentId: issued.license.paymentIntentId,
+              orderAmountCents: issued.license.amountCents,
+              currency: issued.license.currency,
+              method: 'stripe-webhook'
+            });
+          }
           if (issued.created) {
             sendLicenseReceiptEmail(config, issued.license).catch(() => {});
           }
@@ -929,6 +983,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
           : obj.payment_intent?.id || null;
         if (paymentIntentId) {
           db.revokeLicenseByPaymentIntent(paymentIntentId);
+          db.refundAffiliateConversionByPaymentIntent(paymentIntentId);
         }
       }
 
@@ -1002,6 +1057,21 @@ function createAppServer(configOverrides = {}, deps = {}) {
             externalId: orderId,
             paymentIntentId: paymentId
           });
+          const rzpWebhookRef =
+            paymentEntity.notes?.affiliate_code ||
+            orderEntity.notes?.affiliate_code ||
+            null;
+          if (rzpWebhookRef) {
+            db.recordAffiliateConversion({
+              affiliateCode: rzpWebhookRef,
+              customerEmail: issued.license.email,
+              licenseKey: issued.license.licenseKey,
+              paymentIntentId: issued.license.paymentIntentId,
+              orderAmountCents: issued.license.amountCents,
+              currency: issued.license.currency,
+              method: 'razorpay-webhook'
+            });
+          }
           if (issued.created) {
             sendLicenseReceiptEmail(config, issued.license).catch(() => {});
           }
@@ -1018,6 +1088,7 @@ function createAppServer(configOverrides = {}, deps = {}) {
           null;
         if (paymentId) {
           db.revokeLicenseByPaymentIntent(paymentId);
+          db.refundAffiliateConversionByPaymentIntent(paymentId);
         }
       }
 
@@ -2451,6 +2522,195 @@ ${nodesHtml}
       return sendJson(req, res, config, 200, summary, { 'Cache-Control': 'no-store' });
     }
 
+    // Helper for owner-only admin routes
+    function isOwnerRequest(req, fullUrl) {
+      const providedKey = String(
+        req.headers['x-owner-key'] ||
+        (String(req.headers.authorization || '').startsWith('Bearer ')
+          ? String(req.headers.authorization).slice(7)
+          : '') ||
+        fullUrl.searchParams.get('key') ||
+        ''
+      ).trim();
+      const ownerLicense = verifyLicenseFromRequest(req, db);
+      const isOwnerCookie = Boolean(ownerLicense && ownerLicense.isOwner);
+      const configuredOwnerKey = config.ownerLicenseKey;
+      let isOwnerKeyMatch = false;
+      if (configuredOwnerKey && providedKey) {
+        const a = Buffer.from(providedKey, 'utf8');
+        const b = Buffer.from(configuredOwnerKey, 'utf8');
+        isOwnerKeyMatch = a.length === b.length && crypto.timingSafeEqual(a, b);
+      }
+      const allowLocalDev = !config.isProd && !configuredOwnerKey;
+      return isOwnerCookie || isOwnerKeyMatch || allowLocalDev;
+    }
+
+    // 15. Affiliate Program APIs (/api/affiliate/*)
+    if (safeUrl === '/api/affiliate/me' && req.method === 'GET') {
+      const sessionUser = verifySessionFromRequest(req, db);
+      const origin = resolveOrigin(req, config);
+      const commissionCentsPerSale = Math.round(config.licensePriceCents * AFFILIATE_COMMISSION_RATE);
+
+      if (!sessionUser) {
+        return sendJson(req, res, config, 200, {
+          authenticated: false,
+          googleAuthConfigured: config.googleAuthConfigured,
+          origin,
+          commissionRate: AFFILIATE_COMMISSION_RATE,
+          priceCents: config.licensePriceCents,
+          currency: config.licenseCurrency,
+          price: config.licensePriceDisplay,
+          commissionCentsPerSale
+        }, { 'Cache-Control': 'no-store' });
+      }
+
+      const dashboard = db.getAffiliateDashboard(sessionUser.id);
+      const linksWithUrl = dashboard.links.map(link => ({
+        ...link,
+        url: `${origin}/ref/${encodeURIComponent(link.code)}`
+      }));
+
+      return sendJson(req, res, config, 200, {
+        authenticated: true,
+        googleAuthConfigured: config.googleAuthConfigured,
+        user: toPublicUser(sessionUser),
+        origin,
+        commissionRate: dashboard.commissionRate,
+        priceCents: config.licensePriceCents,
+        currency: config.licenseCurrency,
+        price: config.licensePriceDisplay,
+        commissionCentsPerSale,
+        stats: dashboard.stats,
+        links: linksWithUrl,
+        referrals: dashboard.referrals,
+        payoutProfile: dashboard.payoutProfile
+      }, { 'Cache-Control': 'no-store' });
+    }
+
+    if (safeUrl === '/api/affiliate/links' && req.method === 'POST') {
+      if (!enforceRateLimit(req, res, 'affiliate-create-link', 30, 15 * 60_000)) return;
+      const sessionUser = verifySessionFromRequest(req, db);
+      if (!sessionUser) {
+        return sendJson(req, res, config, 401, {
+          error: 'Please sign in to generate a referral link.',
+          authRequired: true
+        }, { 'Cache-Control': 'no-store' });
+      }
+
+      let body = {};
+      try {
+        body = await readJsonBody(req, 16 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+
+      try {
+        const link = db.createAffiliateLink({
+          userId: sessionUser.id,
+          email: sessionUser.email,
+          label: String(body.label || '').trim()
+        });
+        const origin = resolveOrigin(req, config);
+        return sendJson(req, res, config, 201, {
+          link: {
+            ...link,
+            conversions: 0,
+            earnedCents: 0,
+            url: `${origin}/ref/${encodeURIComponent(link.code)}`
+          }
+        }, { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, {
+          error: err.message || 'Unable to generate referral link.'
+        }, { 'Cache-Control': 'no-store' });
+      }
+    }
+
+    if (safeUrl.startsWith('/api/affiliate/links/') && req.method === 'DELETE') {
+      if (!enforceRateLimit(req, res, 'affiliate-delete-link', 40, 15 * 60_000)) return;
+      const sessionUser = verifySessionFromRequest(req, db);
+      if (!sessionUser) {
+        return sendJson(req, res, config, 401, {
+          error: 'Please sign in to manage referral links.',
+          authRequired: true
+        }, { 'Cache-Control': 'no-store' });
+      }
+
+      const code = safeUrl.slice('/api/affiliate/links/'.length).trim();
+      if (!code || code.includes('/')) {
+        return sendJson(req, res, config, 400, { error: 'Invalid referral link code.' });
+      }
+
+      const removed = db.deactivateAffiliateLink(sessionUser.id, code);
+      if (!removed) {
+        return sendJson(req, res, config, 404, { error: 'Referral link not found.' });
+      }
+      return sendJson(req, res, config, 200, { deleted: true, code }, { 'Cache-Control': 'no-store' });
+    }
+
+    if (safeUrl === '/api/affiliate/payout-profile' && req.method === 'POST') {
+      if (!enforceRateLimit(req, res, 'affiliate-payout-profile', 20, 15 * 60_000)) return;
+      const sessionUser = verifySessionFromRequest(req, db);
+      if (!sessionUser) {
+        return sendJson(req, res, config, 401, {
+          error: 'Please sign in to save payout preferences.',
+          authRequired: true
+        }, { 'Cache-Control': 'no-store' });
+      }
+
+      let body = {};
+      try {
+        body = await readJsonBody(req, 16 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+
+      const payoutMethod = String(body.payoutMethod || '').trim();
+      const payoutDetails = String(body.payoutDetails || '').trim();
+      if (payoutDetails.length > 180) {
+        return sendJson(req, res, config, 400, { error: 'Payout details must be 180 characters or fewer.' });
+      }
+
+      const payoutProfile = db.saveAffiliatePayoutProfile(sessionUser.id, {
+        payoutMethod,
+        payoutDetails
+      });
+      return sendJson(req, res, config, 200, { saved: true, payoutProfile }, { 'Cache-Control': 'no-store' });
+    }
+
+    // Owner-only Affiliate Overview & Payout Settlement
+    if (safeUrl === '/api/admin/affiliates' && req.method === 'GET') {
+      if (!isOwnerRequest(req, fullUrl)) {
+        return sendJson(req, res, config, 401, {
+          error: 'Owner access required.'
+        }, { 'Cache-Control': 'no-store' });
+      }
+      return sendJson(req, res, config, 200, db.getAdminAffiliateOverview(), { 'Cache-Control': 'no-store' });
+    }
+
+    if (safeUrl === '/api/admin/affiliates/mark-paid' && req.method === 'POST') {
+      if (!isOwnerRequest(req, fullUrl)) {
+        return sendJson(req, res, config, 401, {
+          error: 'Owner access required.'
+        }, { 'Cache-Control': 'no-store' });
+      }
+      let body = {};
+      try {
+        body = await readJsonBody(req, 16 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+      const referralId = String(body.referralId || '').trim();
+      if (!referralId) {
+        return sendJson(req, res, config, 400, { error: 'referralId is required.' });
+      }
+      const updated = db.markAffiliateReferralPaid(referralId);
+      if (!updated) {
+        return sendJson(req, res, config, 404, { error: 'Pending referral not found.' });
+      }
+      return sendJson(req, res, config, 200, { paid: true, referral: updated }, { 'Cache-Control': 'no-store' });
+    }
+
     return sendJson(req, res, config, 404, { error: 'Unknown API endpoint' });
   }
 
@@ -2584,6 +2844,39 @@ ${nodesHtml}
         return res.end('Method Not Allowed');
       }
 
+      // Affiliate Referral Redirect (/ref/:code -> sets 30-day signed cookie + tracks click + redirects to /)
+      if (safeUrl.startsWith('/ref/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        const rawCode = safeUrl.slice('/ref/'.length).replace(/\/+$/, '').trim();
+        const extraHeaders = { Location: '/', 'Cache-Control': 'no-store' };
+        if (rawCode && !rawCode.includes('/') && rawCode.length <= 40) {
+          const link = req.method === 'GET'
+            ? db.incrementAffiliateClick(rawCode)
+            : db.findAffiliateLinkByCode(rawCode);
+          if (link && link.active) {
+            extraHeaders['Set-Cookie'] = buildAffiliateCookieHeader(link.code, req, config, db.signingSecret);
+          }
+        }
+        res.writeHead(302, applySecurityHeaders(req, res, config, extraHeaders));
+        return res.end();
+      }
+
+      // Support /?ref=<code> directly on homepage as well
+      if (safeUrl === '/' && req.method === 'GET' && fullUrl.searchParams.has('ref')) {
+        const rawCode = String(fullUrl.searchParams.get('ref') || '').trim();
+        if (rawCode && rawCode.length <= 40) {
+          const link = db.incrementAffiliateClick(rawCode);
+          if (link && link.active) {
+            const cookie = buildAffiliateCookieHeader(link.code, req, config, db.signingSecret);
+            res.writeHead(302, applySecurityHeaders(req, res, config, {
+              Location: '/',
+              'Set-Cookie': cookie,
+              'Cache-Control': 'no-store'
+            }));
+            return res.end();
+          }
+        }
+      }
+
       // Private Owner Analytics Dashboard (/analytics)
       if (safeUrl === '/analytics') {
         const html = renderAnalyticsDashboardHtml();
@@ -2606,7 +2899,9 @@ ${nodesHtml}
           ? '/index.html'
           : safeUrl === '/privacy' || safeUrl === '/privacy/'
             ? '/privacy.html'
-            : safeUrl;
+            : safeUrl === '/affiliate' || safeUrl === '/affiliate/' || safeUrl === '/affiliates' || safeUrl === '/affiliates/'
+              ? '/affiliate.html'
+              : safeUrl;
       const normalizedRel = relPath.replace(/\\/g, '/');
 
       // Block dotfiles, traversal, and backend/internal directories & files

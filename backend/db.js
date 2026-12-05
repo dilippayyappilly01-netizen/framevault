@@ -56,6 +56,69 @@ function generateUserId() {
   return `usr_${crypto.randomBytes(12).toString('hex')}`;
 }
 
+const AFFILIATE_COMMISSION_RATE = 0.4;
+const AFFILIATE_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+function generateAffiliateCode() {
+  const bytes = crypto.randomBytes(8);
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += AFFILIATE_CODE_ALPHABET[bytes[i] % AFFILIATE_CODE_ALPHABET.length];
+  }
+  return `fv_${suffix}`;
+}
+
+function generateReferralId() {
+  return `ref_${crypto.randomBytes(8).toString('hex')}`;
+}
+
+function maskEmail(email) {
+  const str = String(email || '').trim().toLowerCase();
+  const at = str.indexOf('@');
+  if (at <= 1) return '***';
+  const local = str.slice(0, at);
+  const domain = str.slice(at + 1);
+  return `${local[0]}***${local.length > 2 ? local[local.length - 1] : ''}@${domain}`;
+}
+
+function mapAffiliateLinkRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    code: row.code,
+    creatorUserId: row.creator_user_id,
+    creatorEmail: row.creator_email,
+    label: row.label || '',
+    commissionRate: Number(row.commission_rate ?? AFFILIATE_COMMISSION_RATE),
+    clicks: Number(row.clicks || 0),
+    active: Boolean(row.active),
+    createdAt: row.created_at
+  };
+}
+
+function mapAffiliateReferralRow(row, { maskCustomer = true } = {}) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    referralId: row.referral_id,
+    affiliateCode: row.affiliate_code,
+    creatorUserId: row.creator_user_id,
+    creatorEmail: row.creator_email,
+    customerEmail: maskCustomer ? maskEmail(row.customer_email) : row.customer_email,
+    licenseKey: row.license_key,
+    paymentIntentId: row.payment_intent_id || null,
+    orderAmountCents: Number(row.order_amount_cents || 0),
+    commissionRate: Number(row.commission_rate ?? AFFILIATE_COMMISSION_RATE),
+    commissionCents: Number(row.commission_cents || 0),
+    currency: String(row.currency || 'usd').toLowerCase(),
+    method: row.method || 'unknown',
+    status: row.status || 'pending',
+    createdAt: row.created_at,
+    paidAt: row.paid_at || null,
+    refundedAt: row.refunded_at || null
+  };
+}
+
 function generateLicenseKey() {
   const hex = crypto.randomBytes(8).toString('hex').toUpperCase();
   return `OK-PRO-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
@@ -150,6 +213,52 @@ function createDatabase(config) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_daily_usage_user_date ON daily_component_usage(user_id, usage_date);
+
+    CREATE TABLE IF NOT EXISTS affiliate_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT UNIQUE NOT NULL,
+      creator_user_id TEXT NOT NULL,
+      creator_email TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT '',
+      commission_rate REAL NOT NULL DEFAULT 0.4,
+      clicks INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_affiliate_links_creator ON affiliate_links(creator_user_id);
+    CREATE INDEX IF NOT EXISTS idx_affiliate_links_code ON affiliate_links(lower(code));
+
+    CREATE TABLE IF NOT EXISTS affiliate_referrals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      referral_id TEXT UNIQUE NOT NULL,
+      affiliate_code TEXT NOT NULL,
+      creator_user_id TEXT NOT NULL,
+      creator_email TEXT NOT NULL,
+      customer_email TEXT NOT NULL,
+      license_key TEXT UNIQUE NOT NULL,
+      payment_intent_id TEXT,
+      order_amount_cents INTEGER NOT NULL,
+      commission_rate REAL NOT NULL DEFAULT 0.4,
+      commission_cents INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'usd',
+      method TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      paid_at TEXT,
+      refunded_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_affiliate_referrals_creator ON affiliate_referrals(creator_user_id);
+    CREATE INDEX IF NOT EXISTS idx_affiliate_referrals_code ON affiliate_referrals(affiliate_code);
+    CREATE INDEX IF NOT EXISTS idx_affiliate_referrals_pi ON affiliate_referrals(payment_intent_id);
+
+    CREATE TABLE IF NOT EXISTS affiliate_profiles (
+      user_id TEXT PRIMARY KEY,
+      payout_method TEXT NOT NULL DEFAULT '',
+      payout_details TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const stmtGetSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
@@ -217,6 +326,70 @@ function createDatabase(config) {
         last_login_at = ?
     WHERE user_id = ?
   `);
+
+  // Affiliate statements
+  const stmtFindAffiliateLinkByCode = db.prepare(
+    'SELECT * FROM affiliate_links WHERE lower(code) = lower(?) LIMIT 1'
+  );
+  const stmtListAffiliateLinksByUser = db.prepare(
+    'SELECT * FROM affiliate_links WHERE creator_user_id = ? AND active = 1 ORDER BY id DESC'
+  );
+  const stmtCountActiveAffiliateLinksByUser = db.prepare(
+    'SELECT COUNT(*) AS cnt FROM affiliate_links WHERE creator_user_id = ? AND active = 1'
+  );
+  const stmtInsertAffiliateLink = db.prepare(`
+    INSERT INTO affiliate_links (
+      code, creator_user_id, creator_email, label, commission_rate, clicks, active, created_at
+    ) VALUES (?, ?, ?, ?, ?, 0, 1, ?)
+  `);
+  const stmtIncrementAffiliateClick = db.prepare(
+    'UPDATE affiliate_links SET clicks = clicks + 1 WHERE lower(code) = lower(?) AND active = 1'
+  );
+  const stmtDeactivateAffiliateLink = db.prepare(
+    'UPDATE affiliate_links SET active = 0 WHERE creator_user_id = ? AND lower(code) = lower(?) AND active = 1'
+  );
+  const stmtFindAffiliateReferralByLicense = db.prepare(
+    'SELECT * FROM affiliate_referrals WHERE license_key = ? LIMIT 1'
+  );
+  const stmtFindAffiliateReferralById = db.prepare(
+    'SELECT * FROM affiliate_referrals WHERE referral_id = ? LIMIT 1'
+  );
+  const stmtInsertAffiliateReferral = db.prepare(`
+    INSERT INTO affiliate_referrals (
+      referral_id, affiliate_code, creator_user_id, creator_email, customer_email,
+      license_key, payment_intent_id, order_amount_cents, commission_rate,
+      commission_cents, currency, method, status, created_at, paid_at, refunded_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+  `);
+  const stmtListAffiliateReferralsByUser = db.prepare(
+    'SELECT * FROM affiliate_referrals WHERE creator_user_id = ? ORDER BY id DESC LIMIT 200'
+  );
+  const stmtListAllAffiliateReferrals = db.prepare(
+    'SELECT * FROM affiliate_referrals ORDER BY id DESC LIMIT 500'
+  );
+  const stmtRefundAffiliateByPaymentIntent = db.prepare(`
+    UPDATE affiliate_referrals
+    SET status = 'refunded', refunded_at = ?
+    WHERE payment_intent_id = ? AND status != 'refunded'
+  `);
+  const stmtMarkAffiliateReferralPaid = db.prepare(`
+    UPDATE affiliate_referrals
+    SET status = 'paid', paid_at = ?
+    WHERE referral_id = ? AND status = 'pending'
+  `);
+  const stmtGetAffiliateProfile = db.prepare(
+    'SELECT * FROM affiliate_profiles WHERE user_id = ?'
+  );
+  const stmtUpsertAffiliateProfile = db.prepare(`
+    INSERT INTO affiliate_profiles (user_id, payout_method, payout_details, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      payout_method = excluded.payout_method,
+      payout_details = excluded.payout_details,
+      updated_at = excluded.updated_at
+  `);
+  const stmtListAllAffiliateProfiles = db.prepare('SELECT * FROM affiliate_profiles');
+  const stmtListAllAffiliateLinks = db.prepare('SELECT * FROM affiliate_links WHERE active = 1 ORDER BY id DESC');
 
   // One-time migration from legacy .ok-licenses.json if DB is brand new
   if (!isMemory && config.legacyLicenseFile && fs.existsSync(config.legacyLicenseFile)) {
@@ -726,6 +899,370 @@ function createDatabase(config) {
     return { allowed: true, alreadyUsed: false, usage: getDailyUsage(uid, maxLimit, dateStr) };
   }
 
+  function findAffiliateLinkByCode(code) {
+    const clean = String(code || '').trim();
+    if (!clean) return null;
+    return mapAffiliateLinkRow(stmtFindAffiliateLinkByCode.get(clean));
+  }
+
+  function createAffiliateLink({ userId, email, label = '' }) {
+    const uid = String(userId || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 140);
+    const cleanLabel = String(label || '').trim().slice(0, 60);
+    if (!uid || !cleanEmail) {
+      throw new Error('Creator account required to generate an affiliate link.');
+    }
+
+    const activeCount = Number(stmtCountActiveAffiliateLinksByUser.get(uid)?.cnt || 0);
+    if (activeCount >= 50) {
+      const err = new Error('Maximum of 50 active referral links reached. Delete an unused link first.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let code = generateAffiliateCode();
+    for (let attempt = 0; attempt < 8 && stmtFindAffiliateLinkByCode.get(code); attempt++) {
+      code = generateAffiliateCode();
+    }
+
+    const now = new Date().toISOString();
+    stmtInsertAffiliateLink.run(code, uid, cleanEmail, cleanLabel, AFFILIATE_COMMISSION_RATE, now);
+    turso.enqueueWrite(
+      `INSERT OR IGNORE INTO affiliate_links (
+        code, creator_user_id, creator_email, label, commission_rate, clicks, active, created_at
+      ) VALUES (?, ?, ?, ?, ?, 0, 1, ?)`,
+      [code, uid, cleanEmail, cleanLabel, AFFILIATE_COMMISSION_RATE, now]
+    );
+    return findAffiliateLinkByCode(code);
+  }
+
+  function incrementAffiliateClick(code) {
+    const clean = String(code || '').trim();
+    if (!clean) return null;
+    const link = findAffiliateLinkByCode(clean);
+    if (!link || !link.active) return null;
+    stmtIncrementAffiliateClick.run(link.code);
+    turso.enqueueWrite(
+      'UPDATE affiliate_links SET clicks = clicks + 1 WHERE lower(code) = lower(?) AND active = 1',
+      [link.code]
+    );
+    return findAffiliateLinkByCode(link.code);
+  }
+
+  function deactivateAffiliateLink(userId, code) {
+    const uid = String(userId || '').trim();
+    const clean = String(code || '').trim();
+    if (!uid || !clean) return false;
+    const info = stmtDeactivateAffiliateLink.run(uid, clean);
+    if (info.changes > 0) {
+      turso.enqueueWrite(
+        'UPDATE affiliate_links SET active = 0 WHERE creator_user_id = ? AND lower(code) = lower(?) AND active = 1',
+        [uid, clean]
+      );
+      return true;
+    }
+    return false;
+  }
+
+  function recordAffiliateConversion({
+    affiliateCode,
+    customerEmail,
+    licenseKey,
+    paymentIntentId = null,
+    orderAmountCents,
+    currency = 'usd',
+    method = 'unknown'
+  }) {
+    const cleanCode = String(affiliateCode || '').trim();
+    const cleanCustomerEmail = String(customerEmail || '').trim().toLowerCase().slice(0, 140);
+    const cleanLicenseKey = String(licenseKey || '').trim();
+    if (!cleanCode || !cleanLicenseKey) return { recorded: false, reason: 'missing_fields' };
+
+    const existing = stmtFindAffiliateReferralByLicense.get(cleanLicenseKey);
+    if (existing) {
+      return {
+        recorded: false,
+        duplicate: true,
+        referral: mapAffiliateReferralRow(existing, { maskCustomer: false })
+      };
+    }
+
+    const link = findAffiliateLinkByCode(cleanCode);
+    if (!link || !link.active) {
+      return { recorded: false, reason: 'invalid_code' };
+    }
+
+    // Prevent self-referral fraud
+    if (cleanCustomerEmail && cleanCustomerEmail === link.creatorEmail.toLowerCase()) {
+      return { recorded: false, reason: 'self_referral' };
+    }
+
+    const amount = Math.max(0, Math.round(Number(orderAmountCents || 0)));
+    if (amount <= 0) {
+      return { recorded: false, reason: 'zero_amount' };
+    }
+
+    const rate = Number(link.commissionRate || AFFILIATE_COMMISSION_RATE);
+    const commissionCents = Math.round(amount * rate);
+    const referralId = generateReferralId();
+    const now = new Date().toISOString();
+    const cleanCurrency = String(currency || 'usd').trim().toLowerCase();
+    const cleanMethod = String(method || 'unknown').trim().slice(0, 40);
+    const cleanPi = paymentIntentId ? String(paymentIntentId).trim() : null;
+
+    stmtInsertAffiliateReferral.run(
+      referralId,
+      link.code,
+      link.creatorUserId,
+      link.creatorEmail,
+      cleanCustomerEmail || 'customer@framevault.dev',
+      cleanLicenseKey,
+      cleanPi,
+      amount,
+      rate,
+      commissionCents,
+      cleanCurrency,
+      cleanMethod,
+      'pending',
+      now
+    );
+
+    turso.enqueueWrite(
+      `INSERT OR IGNORE INTO affiliate_referrals (
+        referral_id, affiliate_code, creator_user_id, creator_email, customer_email,
+        license_key, payment_intent_id, order_amount_cents, commission_rate,
+        commission_cents, currency, method, status, created_at, paid_at, refunded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+      [
+        referralId,
+        link.code,
+        link.creatorUserId,
+        link.creatorEmail,
+        cleanCustomerEmail || 'customer@framevault.dev',
+        cleanLicenseKey,
+        cleanPi,
+        amount,
+        rate,
+        commissionCents,
+        cleanCurrency,
+        cleanMethod,
+        'pending',
+        now
+      ]
+    );
+
+    return {
+      recorded: true,
+      referral: mapAffiliateReferralRow(stmtFindAffiliateReferralById.get(referralId), {
+        maskCustomer: false
+      })
+    };
+  }
+
+  function refundAffiliateConversionByPaymentIntent(paymentIntentId) {
+    const pi = String(paymentIntentId || '').trim();
+    if (!pi) return 0;
+    const now = new Date().toISOString();
+    const info = stmtRefundAffiliateByPaymentIntent.run(now, pi);
+    if (info.changes > 0) {
+      turso.enqueueWrite(
+        `UPDATE affiliate_referrals SET status = 'refunded', refunded_at = ? WHERE payment_intent_id = ? AND status != 'refunded'`,
+        [now, pi]
+      );
+    }
+    return info.changes;
+  }
+
+  function saveAffiliatePayoutProfile(userId, { payoutMethod = '', payoutDetails = '' }) {
+    const uid = String(userId || '').trim();
+    if (!uid) throw new Error('User ID required');
+    const allowedMethods = new Set(['', 'paypal', 'upi', 'wise', 'bank', 'stripe']);
+    const method = String(payoutMethod || '').trim().toLowerCase();
+    const cleanMethod = allowedMethods.has(method) ? method : 'other';
+    const cleanDetails = String(payoutDetails || '').trim().slice(0, 180);
+    const now = new Date().toISOString();
+
+    stmtUpsertAffiliateProfile.run(uid, cleanMethod, cleanDetails, now);
+    turso.enqueueWrite(
+      `INSERT INTO affiliate_profiles (user_id, payout_method, payout_details, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         payout_method = excluded.payout_method,
+         payout_details = excluded.payout_details,
+         updated_at = excluded.updated_at`,
+      [uid, cleanMethod, cleanDetails, now]
+    );
+    return {
+      payoutMethod: cleanMethod,
+      payoutDetails: cleanDetails,
+      updatedAt: now
+    };
+  }
+
+  function getAffiliateDashboard(userId) {
+    const uid = String(userId || '').trim();
+    const linkRows = stmtListAffiliateLinksByUser.all(uid).map(mapAffiliateLinkRow);
+    const referralRows = stmtListAffiliateReferralsByUser.all(uid).map(r =>
+      mapAffiliateReferralRow(r, { maskCustomer: true })
+    );
+
+    const perCodeStats = new Map();
+    let totalConversions = 0;
+    let pendingCents = 0;
+    let paidCents = 0;
+    let refundedCents = 0;
+
+    for (const ref of referralRows) {
+      const bucket = perCodeStats.get(ref.affiliateCode) || {
+        conversions: 0,
+        earnedCents: 0
+      };
+      if (ref.status === 'refunded') {
+        refundedCents += ref.commissionCents;
+      } else {
+        totalConversions += 1;
+        bucket.conversions += 1;
+        bucket.earnedCents += ref.commissionCents;
+        if (ref.status === 'paid') {
+          paidCents += ref.commissionCents;
+        } else {
+          pendingCents += ref.commissionCents;
+        }
+      }
+      perCodeStats.set(ref.affiliateCode, bucket);
+    }
+
+    let totalClicks = 0;
+    const links = linkRows.map(link => {
+      totalClicks += link.clicks;
+      const stats = perCodeStats.get(link.code) || { conversions: 0, earnedCents: 0 };
+      return {
+        ...link,
+        conversions: stats.conversions,
+        earnedCents: stats.earnedCents
+      };
+    });
+
+    const conversionRate =
+      totalClicks > 0 ? Number(((totalConversions / totalClicks) * 100).toFixed(1)) : 0;
+
+    const profileRow = stmtGetAffiliateProfile.get(uid);
+    const payoutProfile = profileRow
+      ? {
+          payoutMethod: profileRow.payout_method || '',
+          payoutDetails: profileRow.payout_details || '',
+          updatedAt: profileRow.updated_at || null
+        }
+      : { payoutMethod: '', payoutDetails: '', updatedAt: null };
+
+    return {
+      commissionRate: AFFILIATE_COMMISSION_RATE,
+      stats: {
+        totalLinks: links.length,
+        totalClicks,
+        totalConversions,
+        conversionRate,
+        pendingCents,
+        paidCents,
+        totalEarnedCents: pendingCents + paidCents,
+        refundedCents
+      },
+      links,
+      referrals: referralRows,
+      payoutProfile
+    };
+  }
+
+  function markAffiliateReferralPaid(referralId) {
+    const rid = String(referralId || '').trim();
+    if (!rid) return null;
+    const now = new Date().toISOString();
+    const info = stmtMarkAffiliateReferralPaid.run(now, rid);
+    if (info.changes > 0) {
+      turso.enqueueWrite(
+        `UPDATE affiliate_referrals SET status = 'paid', paid_at = ? WHERE referral_id = ? AND status = 'pending'`,
+        [now, rid]
+      );
+      return mapAffiliateReferralRow(stmtFindAffiliateReferralById.get(rid), { maskCustomer: false });
+    }
+    return null;
+  }
+
+  function getAdminAffiliateOverview() {
+    const allLinks = stmtListAllAffiliateLinks.all().map(mapAffiliateLinkRow);
+    const allReferrals = stmtListAllAffiliateReferrals.all().map(r =>
+      mapAffiliateReferralRow(r, { maskCustomer: false })
+    );
+    const profileMap = new Map();
+    for (const p of stmtListAllAffiliateProfiles.all()) {
+      profileMap.set(p.user_id, {
+        payoutMethod: p.payout_method || '',
+        payoutDetails: p.payout_details || ''
+      });
+    }
+
+    let totalClicks = 0;
+    let totalConversions = 0;
+    let pendingCents = 0;
+    let paidCents = 0;
+    const creatorsMap = new Map();
+
+    const ensureCreator = (userId, email) => {
+      if (!creatorsMap.has(userId)) {
+        const prof = profileMap.get(userId) || { payoutMethod: '', payoutDetails: '' };
+        creatorsMap.set(userId, {
+          creatorUserId: userId,
+          creatorEmail: email,
+          payoutMethod: prof.payoutMethod,
+          payoutDetails: prof.payoutDetails,
+          linksCount: 0,
+          clicks: 0,
+          conversions: 0,
+          pendingCents: 0,
+          paidCents: 0
+        });
+      }
+      return creatorsMap.get(userId);
+    };
+
+    for (const link of allLinks) {
+      totalClicks += link.clicks;
+      const c = ensureCreator(link.creatorUserId, link.creatorEmail);
+      c.linksCount += 1;
+      c.clicks += link.clicks;
+    }
+
+    for (const ref of allReferrals) {
+      const c = ensureCreator(ref.creatorUserId, ref.creatorEmail);
+      if (ref.status !== 'refunded') {
+        totalConversions += 1;
+        c.conversions += 1;
+        if (ref.status === 'paid') {
+          paidCents += ref.commissionCents;
+          c.paidCents += ref.commissionCents;
+        } else {
+          pendingCents += ref.commissionCents;
+          c.pendingCents += ref.commissionCents;
+        }
+      }
+    }
+
+    return {
+      commissionRate: AFFILIATE_COMMISSION_RATE,
+      summary: {
+        totalCreators: creatorsMap.size,
+        totalLinks: allLinks.length,
+        totalClicks,
+        totalConversions,
+        pendingCents,
+        paidCents,
+        totalCommissionCents: pendingCents + paidCents
+      },
+      creators: Array.from(creatorsMap.values()),
+      referrals: allReferrals
+    };
+  }
+
   function close() {
     db.close();
   }
@@ -756,8 +1293,23 @@ function createDatabase(config) {
     upsertGoogleUser,
     getDailyUsage,
     checkAndRecordDailyUsage,
+    findAffiliateLinkByCode,
+    createAffiliateLink,
+    incrementAffiliateClick,
+    deactivateAffiliateLink,
+    recordAffiliateConversion,
+    refundAffiliateConversionByPaymentIntent,
+    saveAffiliatePayoutProfile,
+    getAffiliateDashboard,
+    markAffiliateReferralPaid,
+    getAdminAffiliateOverview,
     close
   };
 }
 
-module.exports = { createDatabase, generateLicenseKey, toPublicUser };
+module.exports = {
+  createDatabase,
+  generateLicenseKey,
+  toPublicUser,
+  AFFILIATE_COMMISSION_RATE
+};

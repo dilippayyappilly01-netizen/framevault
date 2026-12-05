@@ -31,6 +31,9 @@ async function createCheckoutSession(req, config, options = {}) {
   if (options.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(options.email)) {
     params.set('customer_email', options.email.trim());
   }
+  if (options.affiliateCode) {
+    params.set('metadata[affiliate_code]', String(options.affiliateCode).trim().slice(0, 40));
+  }
 
   const res = await fetch(`${STRIPE_API_BASE}/checkout/sessions`, {
     method: 'POST',
