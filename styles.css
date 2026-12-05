@@ -2393,10 +2393,9 @@ html.dark .ok-card-lock-stage {
   }
 }
 
-@media (max-width: 1380px) {
-  #topQuickSecWrap {
-    display: none !important;
-  }
+/* Keep top navbar focused on primary pages (categories live in the sticky tab bar below) */
+#topQuickSecWrap {
+  display: none !important;
 }
 
 @media (max-width: 980px) {
