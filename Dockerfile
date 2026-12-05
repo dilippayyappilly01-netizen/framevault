@@ -11,7 +11,7 @@ COPY mcp-server/dist ./mcp-server/dist
 
 # Copy frequently updated server and frontend files last for fast rebuilds
 COPY backend ./backend
-COPY server.js index.html app.js canvas.js styles.css ./
+COPY server.js index.html affiliate.html privacy.html app.js canvas.js styles.css ./
 
 RUN mkdir -p /app/data
 
