@@ -25,6 +25,7 @@
     width: 100vw;
     height: 100vh;
     cursor: grab;
+    touch-action: none;
   }
 
   canvas:active {
@@ -38,8 +39,8 @@
 <script>
 (() => {
   const canvas = document.getElementById('glCanvas');
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }) ||
-             canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }) ||
+             canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) return;
 
   const vsSource = `
@@ -49,14 +50,25 @@
     }
   `;
 
-  // Branch-free Analytical 20-Face Crystal Icosahedron Raytracer
-  // Compiles in <15ms on ANGLE/D3D11 and runs at locked 60fps across multiple simultaneous iframes!
+  // Raytraced smoky optical-glass icosahedron:
+  // per-channel (R/G/B) multi-bounce refraction + total internal reflection for natural rainbow chips,
+  // exact dielectric Fresnel, ground bevel edges, refracted back-edges and a red/white/lavender studio.
   const fsSource = `
     precision highp float;
 
     uniform vec2 uResolution;
     uniform float uTime;
     uniform vec2 uRot;
+
+    const float CRYSTAL_SIZE = 0.56;
+    const float IOR_BASE = 1.62;
+    const float DISPERSION = 0.036;
+    const float BEVEL_WIDTH = 0.016;
+    const float EXPOSURE = 0.85;
+
+    const float icoA = 0.577350269;
+    const float icoB = 0.356822090;
+    const float icoC = 0.934172359;
 
     mat2 rot2(float a) {
       float c = cos(a), s = sin(a);
@@ -75,240 +87,225 @@
       return v;
     }
 
-    void clipPlane(vec3 n, float dist, vec3 ro, vec3 rd, inout float t0, inout float t1, inout vec3 nNear, inout vec3 nFar) {
-      float denom = dot(rd, n);
-      float numer = dist - dot(ro, n);
-      if (abs(denom) < 1e-6) {
-        if (numer < 0.0) { t0 = 1e5; t1 = -1e5; }
-      } else {
-        float t = numer / denom;
-        if (denom < 0.0) {
-          if (t > t0) { t0 = t; nNear = n; }
-        } else {
-          if (t < t1) { t1 = t; nFar = n; }
-        }
+    // The 20 icosahedron face normals, generated procedurally (keeps the shader small & fast to compile)
+    vec3 faceNormal(float i) {
+      if (i < 8.0) {
+        vec3 s = vec3(mod(i, 2.0), mod(floor(i * 0.5), 2.0), floor(i * 0.25)) * 2.0 - 1.0;
+        return s * icoA;
       }
+      float j = i - 8.0;
+      float k = floor(j * 0.25);
+      float s1 = mod(j, 2.0) * 2.0 - 1.0;
+      float s2 = mod(floor(j * 0.5), 2.0) * 2.0 - 1.0;
+      vec3 v = vec3(0.0, s1 * icoB, s2 * icoC);
+      if (k < 0.5) return v;
+      if (k < 1.5) return v.yzx;
+      return v.zxy;
     }
 
-    vec2 intersectIcosahedron(vec3 ro, vec3 rd, float R, out vec3 nNear, out vec3 nFar) {
+    vec2 intersectIco(vec3 ro, vec3 rd, float R, out vec3 nNear, out vec3 nFar) {
       float t0 = -1e5;
       float t1 = 1e5;
       nNear = vec3(0.0, 0.0, 1.0);
       nFar = vec3(0.0, 0.0, -1.0);
-
-      const float A = 0.577350269;
-      const float B = 0.356822090;
-      const float C = 0.934172359;
-
-      clipPlane(vec3( A,  A,  A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( A,  A, -A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( A, -A,  A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( A, -A, -A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-A,  A,  A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-A,  A, -A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-A, -A,  A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-A, -A, -A), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(0.0,  B,  C), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(0.0,  B, -C), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(0.0, -B,  C), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(0.0, -B, -C), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( B,  C, 0.0), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( B, -C, 0.0), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-B,  C, 0.0), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-B, -C, 0.0), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( C, 0.0,  B), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3( C, 0.0, -B), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-C, 0.0,  B), R, ro, rd, t0, t1, nNear, nFar);
-      clipPlane(vec3(-C, 0.0, -B), R, ro, rd, t0, t1, nNear, nFar);
-
+      for (int i = 0; i < 20; i++) {
+        vec3 n = faceNormal(float(i));
+        float denom = dot(rd, n);
+        float numer = R - dot(ro, n);
+        if (abs(denom) < 1e-6) {
+          if (numer < 0.0) { t0 = 1e5; t1 = -1e5; }
+        } else {
+          float t = numer / denom;
+          if (denom < 0.0) {
+            if (t > t0) { t0 = t; nNear = n; }
+          } else {
+            if (t < t1) { t1 = t; nFar = n; }
+          }
+        }
+      }
       return vec2(t0, t1);
     }
 
-    void updateMin2(float v, inout float m1, inout float m2) {
-      if (v < m1) { m2 = m1; m1 = v; }
-      else if (v < m2) { m2 = v; }
+    // Distance-to-edge / distance-to-vertex metrics + rounded bevel normal at a surface point
+    vec3 bevelNormal(vec3 p, float R, float w, vec3 nFlat, out float edgeGap, out float vertGap) {
+      float d1 = 1e5, d2 = 1e5, d3 = 1e5;
+      vec3 n1 = nFlat, n2 = nFlat, n3 = nFlat;
+      for (int i = 0; i < 20; i++) {
+        vec3 n = faceNormal(float(i));
+        float d = abs(R - dot(p, n));
+        if (d < d1) { d3 = d2; n3 = n2; d2 = d1; n2 = n1; d1 = d; n1 = n; }
+        else if (d < d2) { d3 = d2; n3 = n2; d2 = d; n2 = n; }
+        else if (d < d3) { d3 = d; n3 = n; }
+      }
+      edgeGap = max(d2 - d1, 0.0);
+      vertGap = max(d3 - d1, 0.0);
+      float wE = 1.0 - smoothstep(0.0, w, edgeGap);
+      float wV = 1.0 - smoothstep(0.0, w * 1.4, vertGap);
+      vec3 n = normalize(mix(n1, normalize(n1 + n2), wE * 0.6));
+      return normalize(mix(n, normalize(n1 + n2 + n3), wV * 0.45));
     }
 
-    float icoEdgeDist(vec3 p, float R) {
-      const float A = 0.577350269;
-      const float B = 0.356822090;
-      const float C = 0.934172359;
-      float m1 = 1e5, m2 = 1e5;
-      updateMin2(abs(R - dot(p, vec3( A,  A,  A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( A,  A, -A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( A, -A,  A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( A, -A, -A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-A,  A,  A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-A,  A, -A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-A, -A,  A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-A, -A, -A))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(0.0,  B,  C))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(0.0,  B, -C))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(0.0, -B,  C))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(0.0, -B, -C))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( B,  C, 0.0))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( B, -C, 0.0))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-B,  C, 0.0))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-B, -C, 0.0))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( C, 0.0,  B))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3( C, 0.0, -B))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-C, 0.0,  B))), m1, m2);
-      updateMin2(abs(R - dot(p, vec3(-C, 0.0, -B))), m1, m2);
-      return m2;
+    // Exact unpolarised dielectric Fresnel. eta = n_incident / n_transmitted
+    float fresnel(float cosI, float eta) {
+      float c = clamp(cosI, 0.0, 1.0);
+      float sin2T = eta * eta * (1.0 - c * c);
+      if (sin2T >= 1.0) return 1.0;
+      float cosT = sqrt(1.0 - sin2T);
+      float rs = (eta * c - cosT) / (eta * c + cosT);
+      float rp = (c - eta * cosT) / (c + eta * cosT);
+      return 0.5 * (rs * rs + rp * rp);
     }
 
-    vec3 sampleGemEnv(vec3 rdWorld, bool isTransmitted) {
-      vec3 d = normalize(rdWorld);
-      vec3 col = vec3(0.026, 0.034, 0.031);
+    // Rectangular studio light panel seen in direction d
+    float panel(vec3 d, vec3 n, vec3 u, vec2 halfSize, float soft) {
+      float k = dot(d, n);
+      if (k <= 0.0) return 0.0;
+      vec3 q = d / k - n;
+      vec3 v = normalize(cross(n, u));
+      vec2 l = vec2(dot(q, u), dot(q, v));
+      vec2 e = halfSize - abs(l);
+      return smoothstep(0.0, soft, min(e.x, e.y));
+    }
 
-      if (isTransmitted) {
-        float backMask = smoothstep(0.15, -0.85, d.z);
-        float coreBand = exp(-(d.x - 0.03) * (d.x - 0.03) * 24.0) * exp(-d.y * d.y * 7.5);
-        vec3 rubyCore = mix(vec3(0.96, 0.14, 0.05), vec3(0.24, 0.18, 0.92), smoothstep(-0.22, 0.22, -d.x + d.y * 0.30));
-        col += rubyCore * coreBand * backMask * 2.4;
+    // HDR studio: big red panels, white softboxes & strips, a lavender card, dim smoky grey-green fill
+    vec3 env(vec3 d) {
+      vec3 rubyPanel = vec3(0.92, 0.012, 0.010);
+      vec3 lavenderPanel = vec3(0.58, 0.52, 1.0);
 
-        float strip1 = exp(-(d.x * 0.8 + d.y * 0.6 - 0.52) * (d.x * 0.8 + d.y * 0.6 - 0.52) * 52.0);
-        float strip2 = exp(-(d.x * 0.7 - d.y * 0.7 + 0.56) * (d.x * 0.7 - d.y * 0.7 + 0.56) * 46.0);
-        col += vec3(0.92, 0.84, 0.14) * strip1 * 0.95;
-        col += vec3(0.12, 0.80, 0.88) * strip2 * 0.88;
+      vec3 col = vec3(0.012, 0.016, 0.015);
+      col += vec3(0.060, 0.078, 0.070) * smoothstep(-0.5, 0.9, d.y);
+
+      // Large red panel (right-back) with a warm orange falloff, plus a narrow red card (left-back)
+      float red1 = panel(d, normalize(vec3(0.78, 0.08, -0.62)), vec3(0.0, 1.0, 0.0), vec2(0.44, 0.95), 0.10);
+      float red2 = panel(d, normalize(vec3(-0.62, 0.18, -0.76)), vec3(0.0, 1.0, 0.0), vec2(0.20, 0.70), 0.06);
+      vec3 redGrad = mix(rubyPanel, vec3(0.95, 0.10, 0.02), smoothstep(0.3, 0.9, d.y));
+      col += redGrad * red1 * 1.7;
+      col += rubyPanel * red2 * 1.5;
+
+      // White softboxes & strips
+      float key = panel(d, normalize(vec3(0.48, 0.58, 0.66)), vec3(0.0, 1.0, 0.0), vec2(0.36, 0.24), 0.05);
+      float stripL = panel(d, normalize(vec3(-0.92, 0.05, 0.38)), vec3(0.0, 1.0, 0.0), vec2(0.06, 0.95), 0.03);
+      float stripB = panel(d, normalize(vec3(0.10, 0.12, -1.0)), vec3(0.0, 1.0, 0.0), vec2(0.045, 0.85), 0.03);
+      float top = panel(d, vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), vec2(0.45, 0.12), 0.05);
+      col += vec3(1.0, 0.99, 0.97) * key * 4.2;
+      col += vec3(0.95, 0.98, 1.0) * stripL * 3.6;
+      col += vec3(1.0, 0.97, 0.95) * stripB * 2.6;
+      col += vec3(0.92, 0.96, 1.0) * top * 2.6;
+
+      // Lavender / periwinkle card (lower-left front)
+      float lav = panel(d, normalize(vec3(-0.58, -0.52, 0.62)), vec3(0.0, 1.0, 0.0), vec2(0.60, 0.48), 0.08);
+      col += lavenderPanel * lav * 1.5;
+
+      return col * EXPOSURE;
+    }
+
+    // One wavelength channel: refract in, bounce around inside (TIR / Fresnel), refract out each time
+    float traceChannel(vec3 pEntry, vec3 rd, vec3 nFront, float ior, vec3 mask) {
+      vec3 glassTint = vec3(0.30, 0.10, 0.20);
+      float sigma = dot(glassTint, mask);
+
+      vec3 d = refract(rd, nFront, 1.0 / ior);
+      vec3 p = pEntry;
+      float thr = 1.0;
+      float path = 0.0;
+      float acc = 0.0;
+
+      for (int b = 0; b < 5; b++) {
+        vec3 nN, nF;
+        vec3 o = p + d * 0.002;
+        vec2 h = intersectIco(o, d, CRYSTAL_SIZE, nN, nF);
+        float t = max(h.y, 0.0);
+        vec3 pe = o + d * t;
+        path += t;
+        float att = exp(-sigma * path);
+
+        vec3 nIn = -nF;
+        float cosT = clamp(dot(d, nF), 0.0, 1.0);
+        float F = fresnel(cosT, ior);
+
+        // Refracted back edges seen through the glass (thin silver seams with a dark core)
+        float eg, vg;
+        bevelNormal(pe, CRYSTAL_SIZE, BEVEL_WIDTH, nF, eg, vg);
+        float seam = 1.0 - smoothstep(0.004, 0.016, eg);
+        float seamCore = 1.0 - smoothstep(0.0, 0.004, eg);
+
+        vec3 dt = refract(d, nIn, ior);
+        if (F < 1.0 && dot(dt, dt) > 0.0) {
+          acc += dot(env(localToWorld(dt)), mask) * (1.0 - F) * thr * att * (1.0 - seamCore * 0.6);
+        }
+        acc += (seam - seamCore * 0.7) * 0.32 * thr * att;
+
+        thr *= F;
+        if (thr < 0.004) break;
+        d = reflect(d, nIn);
+        p = pe;
+      }
+      acc += dot(env(localToWorld(d)), mask) * thr * 0.6;
+      return acc;
+    }
+
+    vec3 aces(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    vec3 shadeCrystal(vec3 ro, vec3 rd, float tHit, vec3 nFlat) {
+      vec3 p = ro + rd * tHit;
+      float eg, vg;
+      vec3 n = bevelNormal(p, CRYSTAL_SIZE, BEVEL_WIDTH, nFlat, eg, vg);
+      if (dot(n, rd) > 0.0) n = nFlat;
+
+      float cosI = clamp(dot(n, -rd), 0.0, 1.0);
+      float F = fresnel(cosI, 1.0 / IOR_BASE);
+      vec3 refl = env(localToWorld(reflect(rd, n)));
+
+      vec3 trans = vec3(0.0);
+      for (int ch = 0; ch < 3; ch++) {
+        float fc = float(ch);
+        vec3 mask = vec3(fc < 0.5 ? 1.0 : 0.0, (fc > 0.5 && fc < 1.5) ? 1.0 : 0.0, fc > 1.5 ? 1.0 : 0.0);
+        float ior = IOR_BASE + (fc - 1.0) * DISPERSION * 0.5;
+        trans += mask * traceChannel(p, rd, n, ior, mask);
       }
 
-      float boxLL = smoothstep(0.34, 0.18, abs(d.x + 0.48)) * smoothstep(0.32, 0.16, abs(d.y + 0.42)) * step(0.0, d.z + 0.35);
-      float boxLav = smoothstep(0.38, 0.20, abs(d.x + 0.58)) * smoothstep(0.38, 0.20, abs(d.y + 0.12)) * step(0.0, d.z + 0.45);
-      float boxUR = smoothstep(0.32, 0.16, abs(d.x - 0.46)) * smoothstep(0.30, 0.16, abs(d.y - 0.48)) * step(0.0, d.z + 0.35);
-      float topDiff = exp(-(d.y - 0.78) * (d.y - 0.78) * 24.0) * exp(-d.x * d.x * 3.2);
-      float rightStrip = smoothstep(0.24, 0.12, abs(d.x - 0.78)) * smoothstep(0.46, 0.26, abs(d.y + 0.05));
+      vec3 c = trans * (1.0 - F) + refl * F;
 
-      col += vec3(1.0, 1.0, 1.0) * boxLL * 2.35;
-      col += vec3(0.66, 0.62, 1.0) * boxLav * 1.35;
-      col += vec3(1.0, 0.99, 1.0) * boxUR * 2.10;
-      col += vec3(0.78, 0.82, 0.80) * topDiff * 1.15;
-      col += vec3(0.94, 0.96, 0.98) * rightStrip * 1.65;
+      // Front ground-glass edges: bright silver band with a dark centre line (double-line cut-glass look)
+      vec3 nW = localToWorld(n);
+      float keyL = 0.55 + 0.45 * max(dot(nW, normalize(vec3(0.4, 0.7, 0.6))), 0.0);
+      float band = 1.0 - smoothstep(BEVEL_WIDTH * 0.45, BEVEL_WIDTH * 1.05, eg);
+      float core = 1.0 - smoothstep(0.0, BEVEL_WIDTH * 0.22, eg);
+      c = mix(c, vec3(0.72, 0.75, 0.77) * keyL * 1.25, band * 0.36);
+      c *= 1.0 - core * 0.45;
+      float vtx = 1.0 - smoothstep(0.0, BEVEL_WIDTH * 1.6, vg);
+      c += vec3(1.0) * vtx * 0.35 * keyL;
 
-      return col;
-    }
-
-    vec3 spectrumRGB(float t) {
-      vec3 c = clamp(vec3(
-        1.5 - abs(4.0 * t - 1.0),
-        1.5 - abs(4.0 * t - 2.0),
-        1.5 - abs(4.0 * t - 3.0)
-      ), 0.0, 1.0);
-      c.r += 0.35 * exp(-(t - 0.05) * (t - 0.05) * 80.0);
-      c.b += 0.45 * exp(-(t - 0.92) * (t - 0.92) * 64.0);
       return c;
     }
 
-    // Ultra-fast 2-bounce internal prism trace (500x smaller AST for instant HLSL/ANGLE compilation!)
-    vec3 traceGemRay(vec3 pEntry, vec3 rdIn, float ior, float R) {
-      vec3 p = pEntry + rdIn * 0.002;
-      vec3 d = rdIn;
-      vec3 accum = vec3(0.0);
-      float throughput = 1.0;
-
-      for (int bounce = 0; bounce < 2; bounce++) {
-        vec3 nNear, nFar;
-        vec2 hit = intersectIcosahedron(p, d, R, nNear, nFar);
-        if (hit.y <= 0.0) break;
-
-        if (bounce == 0) {
-          vec3 pRot = p;
-          vec3 dRot = d;
-          pRot.xz *= rot2(0.52);
-          dRot.xz *= rot2(0.52);
-          vec3 inN1, inN2;
-          vec2 inHit = intersectIcosahedron(pRot, dRot, R * 0.56, inN1, inN2);
-          if (inHit.x > 0.002 && inHit.x < hit.y && inHit.x < inHit.y) {
-            vec3 nCore = inN1;
-            nCore.xz *= rot2(-0.52);
-            float cosCore = clamp(abs(dot(d, nCore)), 0.0, 1.0);
-            float fCore = 0.08 + 0.92 * pow(1.0 - cosCore, 3.8);
-            accum += sampleGemEnv(localToWorld(reflect(d, nCore)), true) * fCore * 0.58;
-          }
-        }
-
-        vec3 pExit = p + d * hit.y;
-        vec3 nOut = -nFar;
-
-        float cosT = clamp(dot(-d, nOut), 0.0, 1.0);
-        float fExit = 0.06 + 0.94 * pow(1.0 - cosT, 3.8);
-
-        vec3 rdOut = refract(d, nOut, ior);
-        if (length(rdOut) < 0.001) {
-          d = reflect(d, nOut);
-          p = pExit + d * 0.002;
-          throughput *= 0.90;
-          if (bounce == 1) accum += sampleGemEnv(localToWorld(d), true) * throughput;
-        } else {
-          accum += sampleGemEnv(localToWorld(rdOut), true) * (1.0 - fExit) * throughput;
-          d = reflect(d, nOut);
-          p = pExit + d * 0.002;
-          throughput *= fExit * 0.92;
-          if (bounce == 1) accum += sampleGemEnv(localToWorld(d), true) * throughput * 0.65;
-        }
-      }
-
-      return accum;
-    }
-
     void main() {
-      vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+      float minDim = min(uResolution.x, uResolution.y);
+      vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / minDim;
 
-      vec3 roWorld = vec3(0.0, 0.0, 5.25);
-      vec3 rdWorld = normalize(vec3(uv, -1.92));
+      vec3 roW = vec3(0.0, 0.0, 5.2);
+      vec3 rdW = normalize(vec3(uv, -1.94));
+      vec3 ro = worldToLocal(roW);
+      vec3 rd = worldToLocal(rdW);
 
-      vec3 ro = worldToLocal(roWorld);
-      vec3 rd = worldToLocal(rdWorld);
+      // Clean pure-black stage (no background streaks or halo)
+      vec3 col = vec3(0.0);
 
-      const float INRADIUS = 0.92;
-      vec3 nNear, nFar;
-      vec2 hit = intersectIcosahedron(ro, rd, INRADIUS, nNear, nFar);
+      vec3 nN, nF;
+      vec2 h = intersectIco(ro, rd, CRYSTAL_SIZE, nN, nF);
+      float miss = h.x - h.y;
+      float px = 3.2 / minDim;
 
-      float rScreen = length(uv);
-      float vPillars = (0.5 + 0.5 * sin(uv.x * 46.0)) * exp(-abs(uv.x) * 4.5) * exp(-abs(uv.y) * 2.2);
-      vec3 col = vec3(0.14, 0.13, 0.12) * vPillars * 0.08;
-      float halo = exp(-max(rScreen - 0.22, 0.0) * 16.0) * 0.07;
-      col += vec3(0.75, 0.12, 0.14) * halo;
-
-      if (hit.x < hit.y && hit.y > 0.0) {
-        float tHit = max(hit.x, 0.0);
-        vec3 p = ro + rd * tHit;
-        vec3 n = nNear;
-
-        float ndotv = clamp(dot(n, -rd), 0.0, 1.0);
-        float fresnel = 0.07 + 0.93 * pow(1.0 - ndotv, 3.6);
-
-        vec3 surfRefl = sampleGemEnv(localToWorld(reflect(rd, n)), false);
-
-        // 4 IGN-jittered continuous Cauchy crystal samples (instant compile + smooth rainbow dispersion!)
-        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        vec3 refrSum = vec3(0.0);
-        vec3 wSum = vec3(0.0);
-        for (int w = 0; w < 4; w++) {
-          float fw = (float(w) + ign) * 0.25;
-          float ior = mix(1.56, 1.69, fw);
-          vec3 rdIn = refract(rd, n, 1.0 / ior);
-          vec3 wCol = spectrumRGB(fw);
-          refrSum += traceGemRay(p, rdIn, ior, INRADIUS) * wCol;
-          wSum += wCol;
-        }
-        vec3 refrCol = refrSum / max(wSum, vec3(0.001));
-
-        col = mix(refrCol * 0.88, surfRefl * 1.18, fresnel);
-
-        float eDist = icoEdgeDist(p, INRADIUS);
-        float edgeSharp = smoothstep(0.017, 0.0015, eDist);
-        float edgeSoft  = smoothstep(0.040, 0.003, eDist);
-
-        vec3 nW = localToWorld(n);
-        float rimLight = 0.45 + 0.55 * max(dot(nW, normalize(vec3(-0.4, 0.7, 0.6))), 0.0);
-        col += vec3(0.96, 0.98, 1.0) * edgeSharp * rimLight * 0.68;
-        col += vec3(0.62, 0.68, 0.70) * edgeSoft * 0.14;
-
-        col = col / (1.0 + col * 0.28);
-        col = pow(max(col, 0.0), vec3(0.96));
+      if (h.y > 0.0 && miss < px) {
+        float cov = 1.0 - smoothstep(-px, px, miss);
+        vec3 g = shadeCrystal(ro, rd, max(h.x, 0.0), nN);
+        col = mix(col, g, cov);
       }
 
+      col = aces(col * 1.05);
+      col = pow(col, vec3(1.0 / 2.2));
       gl_FragColor = vec4(col, 1.0);
     }
   `;
@@ -333,7 +330,10 @@
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.error('Link error:', gl.getProgramInfoLog(prog));
+    return;
+  }
 
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -389,8 +389,8 @@
     const t = (now - start) * 0.001;
 
     if (!dragging) {
-      rotX += 0.0055 + velX;
-      rotY += Math.sin(t * 0.5) * 0.0024 + velY;
+      rotX += 0.0045 + velX;
+      rotY += 0.0018 + Math.sin(t * 0.4) * 0.0016 + velY;
       velX *= 0.94;
       velY *= 0.94;
     }
