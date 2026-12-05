@@ -215,6 +215,8 @@ html.dark .ok-topbar {
 }
 
 .ok-top-link {
+  display: inline-flex;
+  align-items: center;
   height: 32px;
   padding: 0 8px;
   border-radius: 9px;
@@ -2391,7 +2393,7 @@ html.dark .ok-card-lock-stage {
   }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1380px) {
   #topQuickSecWrap {
     display: none !important;
   }
