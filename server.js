@@ -1719,13 +1719,14 @@ function createAppServer(configOverrides = {}, deps = {}) {
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
-    .fv-stage-wrap { width: 100%; display: flex; justify-content: center; }
+    .fv-stage-wrap { position: relative; width: 100%; overflow: hidden; }
     .fv-page {
       position: relative;
       width: ${pageWidth}px;
       min-height: ${pageHeight}px;
       background: ${e(pageBg)};
       overflow: hidden;
+      transform-origin: top left;
     }
     .ok-cb-navbar { width:100%; height:100%; display:flex; align-items:center; justify-content:space-between; gap:16px; }
     .ok-cb-nav-brand { font-weight:700; font-size:15px; letter-spacing:-0.02em; white-space:nowrap; }
@@ -1751,6 +1752,22 @@ function createAppServer(configOverrides = {}, deps = {}) {
 ${nodesHtml}
     </main>
   </div>
+  <script>
+    (function () {
+      var DESIGN_W = ${pageWidth};
+      var wrap = document.querySelector('.fv-stage-wrap');
+      var page = document.querySelector('.fv-page');
+      function fit() {
+        var vw = document.documentElement.clientWidth || window.innerWidth || DESIGN_W;
+        var s = vw / DESIGN_W;
+        page.style.transform = 'scale(' + s + ')';
+        wrap.style.height = Math.ceil(page.offsetHeight * s) + 'px';
+      }
+      window.addEventListener('resize', fit);
+      window.addEventListener('load', fit);
+      fit();
+    })();
+  </script>
 </body>
 </html>`;
     }
