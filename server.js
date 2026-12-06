@@ -1625,8 +1625,15 @@ function createAppServer(configOverrides = {}, deps = {}) {
             const rightStart = 100 - edgePct;
             const rightMid1 = 100 - mid2;
             const rightMid2 = 100 - mid1;
-            const hGrad = `linear-gradient(to right, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
-            const vGrad = `linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
+            // Edges flush with the page boundary stay solid (fading them exposes a dark page-colour strip)
+            const fadeL = x > 2, fadeR = x + w < pageWidth - 2, fadeT = y > 2, fadeB = y + h < pageHeight - 2;
+            const axisGrad = (dir, fadeStart, fadeEnd) => {
+              const a = fadeStart ? `transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%` : '#000 0%';
+              const b = fadeEnd ? `#000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%` : '#000 100%';
+              return `linear-gradient(${dir}, ${a}, ${b})`;
+            };
+            const hGrad = axisGrad('to right', fadeL, fadeR);
+            const vGrad = axisGrad('to bottom', fadeT, fadeB);
             const maskVal = `${hGrad}, ${vGrad}`;
             style.push(`mask-image:${maskVal}`, `-webkit-mask-image:${maskVal}`, 'mask-composite:intersect', '-webkit-mask-composite:source-in');
           } else {

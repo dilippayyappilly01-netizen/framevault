@@ -1130,8 +1130,18 @@
       const rightStart = 100 - edgePct;
       const rightMid1 = 100 - mid2;
       const rightMid2 = 100 - mid1;
-      const hGrad = `linear-gradient(to right, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
-      const vGrad = `linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%, #000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%)`;
+      // Edges flush with the page boundary stay solid (nothing to blend into there; fading them leaves a dark strip)
+      const pageW = getArtboardWidth();
+      const pageH = Number(state.pageHeight) || 0;
+      const lx = Number(l.x) || 0, ly = Number(l.y) || 0, lw = Number(l.w) || 0, lh = Number(l.h) || 0;
+      const fadeL = lx > 2, fadeR = lx + lw < pageW - 2, fadeT = ly > 2, fadeB = !pageH || ly + lh < pageH - 2;
+      const axisGrad = (dir, fadeStart, fadeEnd) => {
+        const a = fadeStart ? `transparent 0%, rgba(0,0,0,0.22) ${mid1}%, rgba(0,0,0,0.72) ${mid2}%, #000 ${edgePct}%` : '#000 0%';
+        const b = fadeEnd ? `#000 ${rightStart}%, rgba(0,0,0,0.72) ${rightMid1}%, rgba(0,0,0,0.22) ${rightMid2}%, transparent 100%` : '#000 100%';
+        return `linear-gradient(${dir}, ${a}, ${b})`;
+      };
+      const hGrad = axisGrad('to right', fadeL, fadeR);
+      const vGrad = axisGrad('to bottom', fadeT, fadeB);
       return {
         maskImage: `${hGrad}, ${vGrad}`,
         maskComposite: 'intersect',
