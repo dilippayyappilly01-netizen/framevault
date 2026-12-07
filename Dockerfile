@@ -9,9 +9,9 @@ COPY .agent ./.agent
 COPY .claude ./.claude
 COPY mcp-server/dist ./mcp-server/dist
 
-# Copy frequently updated server and frontend files last for fast rebuilds
+# Copy frequently updated server, SEO, and frontend files last for fast rebuilds
 COPY backend ./backend
-COPY server.js index.html affiliate.html privacy.html app.js canvas.js styles.css ./
+COPY *.js *.html *.css sitemap.xml robots.txt ./
 
 RUN mkdir -p /app/data
 

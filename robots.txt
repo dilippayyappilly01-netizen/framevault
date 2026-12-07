@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /analytics
+Disallow: /ref/
+
+Sitemap: https://framevault.cloud/sitemap.xml

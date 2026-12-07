@@ -52,6 +52,8 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
@@ -62,7 +64,40 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2'
 };
 
-const PUBLIC_ROOT_FILES = new Set(['/index.html', '/privacy.html', '/affiliate.html', '/styles.css', '/app.js', '/canvas.js', '/favicon.svg']);
+const PUBLIC_ROOT_FILES = new Set([
+  '/index.html',
+  '/privacy.html',
+  '/affiliate.html',
+  '/segments.html',
+  '/landing-vibe-coders.html',
+  '/landing-developers.html',
+  '/landing-designers.html',
+  '/landing-agencies.html',
+  '/landing-founders.html',
+  '/styles.css',
+  '/landing.css',
+  '/app.js',
+  '/canvas.js',
+  '/landing.js',
+  '/favicon.svg',
+  '/sitemap.xml',
+  '/robots.txt'
+]);
+
+const PRETTY_PAGE_ROUTES = new Map([
+  ['/', '/index.html'],
+  ['/privacy', '/privacy.html'],
+  ['/affiliate', '/affiliate.html'],
+  ['/affiliates', '/affiliate.html'],
+  ['/for', '/segments.html'],
+  ['/segments', '/segments.html'],
+  ['/solutions', '/segments.html'],
+  ['/for/vibe-coders', '/landing-vibe-coders.html'],
+  ['/for/developers', '/landing-developers.html'],
+  ['/for/designers', '/landing-designers.html'],
+  ['/for/agencies', '/landing-agencies.html'],
+  ['/for/founders', '/landing-founders.html']
+]);
 const ALLOWED_DESIGN_ASSET_EXTS = new Set([
   '.jpg',
   '.jpeg',
@@ -2906,7 +2941,8 @@ ${nodesHtml}
         const html = renderAnalyticsDashboardHtml();
         res.writeHead(200, applySecurityHeaders(req, res, config, {
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store'
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow'
         }));
         return res.end(req.method === 'HEAD' ? undefined : html);
       }
@@ -2918,14 +2954,8 @@ ${nodesHtml}
         });
       }
 
-      const relPath =
-        safeUrl === '/'
-          ? '/index.html'
-          : safeUrl === '/privacy' || safeUrl === '/privacy/'
-            ? '/privacy.html'
-            : safeUrl === '/affiliate' || safeUrl === '/affiliate/' || safeUrl === '/affiliates' || safeUrl === '/affiliates/'
-              ? '/affiliate.html'
-              : safeUrl;
+      const trimmedUrl = safeUrl.length > 1 && safeUrl.endsWith('/') ? safeUrl.slice(0, -1) : safeUrl;
+      const relPath = PRETTY_PAGE_ROUTES.get(trimmedUrl) || safeUrl;
       const normalizedRel = relPath.replace(/\\/g, '/');
 
       // Block dotfiles, traversal, and backend/internal directories & files
@@ -2941,8 +2971,9 @@ ${nodesHtml}
         return res.end('Forbidden');
       }
 
-      // Strict public static allowlist: only root frontend files or /designs/* assets
-      const isPublicRootFile = PUBLIC_ROOT_FILES.has(normalizedRel);
+      // Strict public static allowlist: only root frontend files, GSC verification files, or /designs/* assets
+      const isGoogleVerificationFile = /^\/google[a-f0-9]{8,32}\.html$/.test(normalizedRel);
+      const isPublicRootFile = PUBLIC_ROOT_FILES.has(normalizedRel) || isGoogleVerificationFile;
       const isDesignsAsset = normalizedRel.startsWith('/designs/');
       if (!isPublicRootFile && !isDesignsAsset) {
         res.writeHead(404, applySecurityHeaders(req, res, config));
@@ -2973,10 +3004,36 @@ ${nodesHtml}
         }
       }
 
-      // Serve core frontend text files (/index.html, /styles.css, /app.js) with Brotli/Gzip + ETag + in-memory cache
+      // Serve core frontend text files (/index.html, /sitemap.xml, /robots.txt, /styles.css, /app.js) with Brotli/Gzip + ETag + in-memory cache
       if (isPublicRootFile) {
         try {
-          const asset = getCachedStaticFile(resolvedPath);
+          let asset;
+          if (normalizedRel === '/sitemap.xml') {
+            const stat = fs.statSync(resolvedPath);
+            if (!stat.isFile()) {
+              res.writeHead(404, applySecurityHeaders(req, res, config));
+              return res.end('Not found');
+            }
+            const cacheKey = `sitemap:${resolvedPath}`;
+            const prev = staticAssetCache.get(cacheKey);
+            if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) {
+              asset = prev.asset;
+            } else {
+              const rawXml = fs.readFileSync(resolvedPath, 'utf8');
+              const filteredXml = rawXml.replace(/<url>[\s\S]*?<\/url>\s*/g, block => {
+                const locMatch = block.match(/<loc>\s*https?:\/\/[^/<]+(\/[^<\s]*)?\s*<\/loc>/i);
+                if (!locMatch) return block;
+                const urlPath = (locMatch[1] || '/').replace(/\/+$/, '') || '/';
+                const mappedFile = PRETTY_PAGE_ROUTES.get(urlPath);
+                if (!mappedFile) return block;
+                return fs.existsSync(path.resolve(rootDir, '.' + mappedFile)) ? block : '';
+              });
+              asset = makeCompressedAsset(Buffer.from(filteredXml, 'utf8'));
+              staticAssetCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, asset });
+            }
+          } else {
+            asset = getCachedStaticFile(resolvedPath);
+          }
           if (!asset) {
             res.writeHead(404, applySecurityHeaders(req, res, config));
             return res.end('Not found');

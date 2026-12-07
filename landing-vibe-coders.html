@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <script>try{if(localStorage.getItem('fv_theme')==='light'){document.documentElement.classList.remove('dark');}}catch(e){}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FrameVault for Vibe-Coders &amp; AI Builders — MCP WebGL &amp; 3D UI Library</title>
+  <link rel="canonical" href="https://framevault.cloud/for/vibe-coders">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta name="description" content="Stop shipping generic AI slop. Plug FrameVault's MCP server into Cursor, Claude Code, Antigravity, or Codex and drop 240+ live WebGL, 3D &amp; Canvas components into your app.">
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=2">
+  <link rel="stylesheet" href="/landing.css">
+</head>
+<body class="lp-page" data-segment="vibe-coders">
+  <div class="lp-ambient" aria-hidden="true"></div>
+
+  <!-- Shared FrameVault Glass Topbar -->
+  <header class="ok-topbar">
+    <div class="ok-topbar-inner">
+      <div class="ok-topbar-left">
+        <a href="/" class="ok-brand" title="FrameVault Home">
+          <svg class="ok-brand-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="2" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="9.25" y="2" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1.2" opacity="0.5"/>
+            <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="2" y="16.5" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1.2"/>
+          </svg>
+          <span class="ok-brand-title">FrameVault</span>
+          <span class="ok-brand-badge">240+</span>
+        </a>
+        <nav class="ok-top-links" aria-label="Primary Navigation">
+          <a class="ok-top-link" href="/" style="text-decoration:none;">Library</a>
+          <a class="ok-top-link active" href="/for" style="text-decoration:none;">Solutions</a>
+          <a class="ok-top-link" href="/#mcpSection" style="text-decoration:none;">MCP</a>
+          <a class="ok-top-link" href="/#pricingSection" style="text-decoration:none;">Pricing</a>
+          <a class="ok-top-link" href="/affiliate" style="text-decoration:none;">Affiliates</a>
+        </nav>
+      </div>
+      <div class="ok-topbar-actions">
+        <button class="ok-theme-btn" id="btnThemeToggle" type="button" title="Toggle Light / Dark theme" aria-label="Toggle color theme">
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+        <a class="ok-btn-secondary" href="/" style="text-decoration:none;">Browse Library</a>
+        <a class="ok-cta-blue" href="/#pricingSection" style="text-decoration:none;">Complete License · $4.99</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Segment Switcher Bar -->
+  <div class="lp-seg-strip">
+    <div class="lp-seg-strip-inner">
+      <span class="lp-seg-strip-label">Built for:</span>
+      <a class="lp-seg-pill active" href="/for/vibe-coders">Vibe-Coders &amp; AI</a>
+      <a class="lp-seg-pill" href="/for/developers">React &amp; Next.js Devs</a>
+      <a class="lp-seg-pill" href="/for/designers">Framer &amp; Webflow Designers</a>
+      <a class="lp-seg-pill" href="/for/agencies">Creative Agencies</a>
+      <a class="lp-seg-pill" href="/for/founders">SaaS Founders</a>
+      <a class="lp-seg-pill" href="/for">All Segments →</a>
+    </div>
+  </div>
+
+  <main class="lp-wrap">
+    <!-- HERO -->
+    <section class="lp-hero">
+      <div>
+        <div class="lp-eyebrow">
+          <span class="lp-eyebrow-dot"></span>
+          <span>FrameVault MCP · Cursor · Claude Code · Antigravity · Codex</span>
+        </div>
+        <h1 class="lp-h1">
+          Stop shipping <span class="lp-h1-accent">generic AI slop</span>. Give your agent 240+ live 3D shaders.
+        </h1>
+        <p class="lp-lead">
+          LLMs are great at logic—and terrible at writing bug-free GLSL shaders from scratch. Connect the FrameVault MCP server so your coding agent searches, fetches, and remixes production-tested WebGL orbs, 3D backgrounds, and interactive physics in one prompt.
+        </p>
+        <div class="lp-cta-row">
+          <a class="lp-btn-accent" href="/#mcpSection">Connect MCP Free →</a>
+          <a class="lp-btn-ghost" href="/">Explore 240+ Components</a>
+        </div>
+        <div class="lp-trust-row">
+          <span class="lp-trust-item"><span class="lp-trust-check">✓</span> 3 free components / day</span>
+          <span class="lp-trust-item"><span class="lp-trust-check">✓</span> $4.99 one-time unlimited</span>
+          <span class="lp-trust-item"><span class="lp-trust-check">✓</span> Native SKILL.md included</span>
+        </div>
+      </div>
+
+      <!-- LIVE INTERACTIVE STAGE -->
+      <div class="lp-stage-card" data-stage-root>
+        <div class="lp-stage-bar">
+          <div class="lp-stage-dots"><span></span><span></span><span></span></div>
+          <div class="lp-stage-tabs">
+            <button type="button" class="lp-stage-tab active" data-comp-id="orbs__orb-1" data-comp-title="Bioluminescent Plasma Orb">Plasma Orb</button>
+            <button type="button" class="lp-stage-tab" data-comp-id="backgrounds__background-1" data-comp-title="Live Shader Background">Shader BG</button>
+            <button type="button" class="lp-stage-tab" data-comp-id="cubes__cube-1" data-comp-title="Interactive 3D Cube">3D Cube</button>
+          </div>
+        </div>
+        <div class="lp-stage-frame-wrap">
+          <iframe class="lp-stage-iframe" src="/api/preview/orbs__orb-1" sandbox="allow-scripts allow-same-origin" loading="eager" title="Live FrameVault WebGL preview"></iframe>
+        </div>
+        <div class="lp-stage-foot">
+          <span data-stage-title>Bioluminescent Plasma Orb</span>
+          <code data-stage-id>orbs__orb-1</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- METRICS -->
+    <section class="lp-metrics" aria-label="Key highlights">
+      <div class="lp-metric-card">
+        <div class="lp-metric-val">1 Prompt</div>
+        <div class="lp-metric-label">Agent calls <code>search_components</code> &amp; <code>get_component</code> automatically</div>
+      </div>
+      <div class="lp-metric-card">
+        <div class="lp-metric-val">240+</div>
+        <div class="lp-metric-label">Hand-tuned WebGL 3D, DOM 3D &amp; Canvas physics components</div>
+      </div>
+      <div class="lp-metric-card">
+        <div class="lp-metric-val">0 Broken GLSL</div>
+        <div class="lp-metric-label">Pre-verified shaders with DPR scaling and clean teardown</div>
+      </div>
+      <div class="lp-metric-card">
+        <div class="lp-metric-val">$4.99</div>
+        <div class="lp-metric-label">One-time Complete License with Remote MCP Bearer key</div>
+      </div>
+    </section>
+
+    <!-- MCP SETUP INTERACTIVE BLOCK -->
+    <section class="lp-section">
+      <div class="lp-sec-head">
+        <span class="lp-sec-kicker">Plug &amp; Vibe in 30 Seconds</span>
+        <h2 class="lp-h2">Works out of the box with every major AI coding agent</h2>
+        <p class="lp-sec-sub">Paste the snippet once, or copy any component's ready-made AI Remix Prompt straight into your chat.</p>
+      </div>
+
+      <div class="lp-code-shell" data-code-tabs>
+        <div class="lp-code-head">
+          <div class="lp-code-tabs">
+            <button type="button" class="lp-code-tab active" data-tab="antigravity">Antigravity</button>
+            <button type="button" class="lp-code-tab" data-tab="cursor">Cursor</button>
+            <button type="button" class="lp-code-tab" data-tab="claude">Claude Code</button>
+            <button type="button" class="lp-code-tab" data-tab="prompt">Example Prompt</button>
+          </div>
+          <button type="button" class="lp-copy-btn">Copy</button>
+        </div>
+        <pre class="lp-pre"></pre>
+        <template data-tab-panel="antigravity">{
+  "mcpServers": {
+    "framevault-ui": {
+      "serverUrl": "https://framevault.dev/api/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_ENABLING_KEY"
+      }
+    }
+  }
+}</template>
+        <template data-tab-panel="cursor">// .cursor/mcp.json
+{
+  "mcpServers": {
+    "framevault-ui": {
+      "url": "https://framevault.dev/api/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_ENABLING_KEY"
+      }
+    }
+  }
+}</template>
+        <template data-tab-panel="claude"># Add FrameVault Remote MCP to Claude Code
+claude mcp add --transport http framevault-ui https://framevault.dev/api/mcp \
+  --header "Authorization: Bearer YOUR_ENABLING_KEY"</template>
+        <template data-tab-panel="prompt">Search FrameVault for a dark volumetric plasma orb or glowing shader background.
+Fetch the raw source with get_component, adapt its primary palette to #7C3AED,
+and mount it behind our hero headline as a responsive React TSX component.</template>
+      </div>
+    </section>
+
+    <!-- WHY VIBE CODERS LOVE IT -->
+    <section class="lp-section">
+      <div class="lp-sec-head">
+        <span class="lp-sec-kicker">Why Prompting Shaders Fails</span>
+        <h2 class="lp-h2">Your agent should remix proven visuals—not hallucinate WebGL math</h2>
+      </div>
+
+      <div class="lp-compare">
+        <div class="lp-compare-col">
+          <h3>Asking an LLM to code 3D from scratch</h3>
+          <ul class="lp-list">
+            <li><span class="lp-icon-no">×</span><span>Generic purple radial gradients that scream "AI template"</span></li>
+            <li><span class="lp-icon-no">×</span><span>15 back-and-forth turns fixing black canvases and shader compile errors</span></li>
+            <li><span class="lp-icon-no">×</span><span>Blurry canvas on Retina displays and broken resize handlers</span></li>
+            <li><span class="lp-icon-no">×</span><span>Burns through API tokens debugging Three.js version mismatches</span></li>
+          </ul>
+        </div>
+        <div class="lp-compare-col is-highlight">
+          <h3>Vibe-coding with FrameVault MCP</h3>
+          <ul class="lp-list">
+            <li><span class="lp-icon-yes">✓</span><span><strong>Instant visual taste:</strong> 240+ curated orbs, shaders, carousels &amp; 3D assets</span></li>
+            <li><span class="lp-icon-yes">✓</span><span><strong>Zero-error source:</strong> Agent pulls verified HTML or React TSX directly</span></li>
+            <li><span class="lp-icon-yes">✓</span><span><strong>Remix Prompts:</strong> Built-in prompt wrappers tailor colors, speed &amp; layout to your brand</span></li>
+            <li><span class="lp-icon-yes">✓</span><span><strong>Auto-discovered SKILL.md:</strong> Agents automatically check FrameVault before building UI</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="lp-section">
+      <div class="lp-sec-head">
+        <span class="lp-sec-kicker">FAQ</span>
+        <h2 class="lp-h2">Questions from vibe-coders</h2>
+      </div>
+      <div class="lp-faq-list">
+        <details class="lp-faq-item" open>
+          <summary>Can I use FrameVault without setting up MCP?</summary>
+          <p>Yes! Every component in the Studio has an "AI Prompt" button that generates a complete copy-paste Remix Prompt you can drop straight into Bolt, Lovable, v0, ChatGPT, or Claude.</p>
+        </details>
+        <details class="lp-faq-item" open>
+          <summary>Is the $4.99 license a monthly subscription?</summary>
+          <p>No. It's a $4.99 one-time payment for lifetime access to all components, unlimited HTML/React/Framer exports, and your personal Remote MCP enabling key.</p>
+        </details>
+        <details class="lp-faq-item">
+          <summary>Can I test it before paying?</summary>
+          <p>Create a free account to inspect all 240+ live components in the Parametric Studio and export any 3 components of your choice every single day for free.</p>
+        </details>
+        <details class="lp-faq-item">
+          <summary>What frameworks do the exported components work with?</summary>
+          <p>Standalone HTML (works anywhere), React TSX (Next.js, Vite, Remix, Astro), Framer Code Components, and shadcn CLI install commands.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- BOTTOM CTA -->
+    <section class="lp-cta-banner">
+      <div>
+        <h2>Upgrade your AI stack for $4.99—once.</h2>
+        <p>Start free with 3 components a day, or unlock unlimited Remote MCP &amp; all 240+ interactive components forever.</p>
+      </div>
+      <div class="lp-cta-row" style="margin-bottom:0;">
+        <a class="lp-btn-accent" href="/#pricingSection">Get Complete License · $4.99</a>
+        <a class="lp-btn-ghost" href="/">Try Free First</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lp-footer">
+    <div class="lp-wrap lp-footer-inner">
+      <span>© FrameVault — Interactive WebGL, 3D &amp; Canvas Component Vault</span>
+      <nav class="lp-footer-links" aria-label="Footer links">
+        <a href="/">Library</a>
+        <a href="/for">All Segments</a>
+        <a href="/for/developers">Developers</a>
+        <a href="/for/designers">Designers</a>
+        <a href="/for/agencies">Agencies</a>
+        <a href="/for/founders">Founders</a>
+        <a href="/affiliate">Affiliates (40%)</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="/landing.js" defer></script>
+</body>
+</html>

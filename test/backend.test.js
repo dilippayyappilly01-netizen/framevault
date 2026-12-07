@@ -1816,3 +1816,79 @@ test('Affiliate program: random link generation, click tracking, 40% commission 
     await srv.close();
   }
 });
+
+test('Segment landing pages (/for, /segments, /for/*) and shared assets serve cleanly', async () => {
+  const srv = await startTestServer();
+  try {
+    const routes = [
+      ['/for', 'Five tailored workflows'],
+      ['/segments', 'Five tailored workflows'],
+      ['/solutions/', 'Five tailored workflows'],
+      ['/for/vibe-coders', 'generic AI slop'],
+      ['/for/developers', 'shadcn CLI'],
+      ['/for/designers', 'Parametric Studio'],
+      ['/for/agencies', 'Awwwards-level'],
+      ['/for/founders', 'Series-A funded'],
+      ['/landing.css', '--seg-accent'],
+      ['/landing.js', 'calcClientSites']
+    ];
+
+    for (const [route, expectedSnippet] of routes) {
+      const res = await request(srv.baseUrl, route);
+      assert.equal(res.status, 200, `Expected 200 for ${route}, got ${res.status}`);
+      assert.ok(
+        res.text.includes(expectedSnippet),
+        `Expected ${route} to include "${expectedSnippet}"`
+      );
+    }
+  } finally {
+    await srv.close();
+  }
+});
+
+test('SEO sitemap.xml and robots.txt serve valid XML/text and canonical public URLs', async () => {
+  const srv = await startTestServer();
+  try {
+    const sitemapRes = await request(srv.baseUrl, '/sitemap.xml');
+    assert.equal(sitemapRes.status, 200);
+    assert.match(String(sitemapRes.headers['content-type'] || ''), /application\/xml/i);
+    assert.ok(sitemapRes.text.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+    assert.ok(sitemapRes.text.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+
+    const expectedLocs = [
+      'https://framevault.cloud/',
+      'https://framevault.cloud/for',
+      'https://framevault.cloud/for/vibe-coders',
+      'https://framevault.cloud/for/developers',
+      'https://framevault.cloud/for/designers',
+      'https://framevault.cloud/for/agencies',
+      'https://framevault.cloud/for/founders',
+      'https://framevault.cloud/affiliate',
+      'https://framevault.cloud/privacy'
+    ];
+    for (const loc of expectedLocs) {
+      assert.ok(sitemapRes.text.includes(`<loc>${loc}</loc>`), `Missing ${loc} in sitemap.xml`);
+      const routePath = new URL(loc).pathname;
+      const pageRes = await request(srv.baseUrl, routePath);
+      assert.equal(pageRes.status, 200, `Expected 200 for sitemap route ${routePath}`);
+      assert.ok(
+        pageRes.text.includes(`<link rel="canonical" href="${loc}">`),
+        `Expected canonical tag on ${routePath}`
+      );
+    }
+
+    const robotsRes = await request(srv.baseUrl, '/robots.txt');
+    assert.equal(robotsRes.status, 200);
+    assert.match(String(robotsRes.headers['content-type'] || ''), /text\/plain/i);
+    assert.ok(robotsRes.text.includes('Sitemap: https://framevault.cloud/sitemap.xml'));
+
+    const gscFileRes = await request(srv.baseUrl, '/googlea24b85eeeb734ea0.html');
+    assert.equal(gscFileRes.status, 200);
+    assert.equal(gscFileRes.text.trim(), 'google-site-verification: googlea24b85eeeb734ea0.html');
+
+    const homeRes = await request(srv.baseUrl, '/');
+    assert.ok(homeRes.text.includes('name="google-site-verification" content="s9E5KZMuqjCIHeSUUEAg2GDAeqsC_bNpGmIBcZO19RY"'));
+  } finally {
+    await srv.close();
+  }
+});
