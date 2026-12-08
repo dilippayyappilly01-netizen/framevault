@@ -70,6 +70,9 @@ function createConfig(rootDir, overrides = {}) {
   ).trim();
   const legacyLicenseFile = path.join(rootDir, '.ok-licenses.json');
   const catalogFile = path.join(rootDir, 'components-data.js');
+  const framerModulesFile = String(
+    env.FRAMER_MODULES_FILE || path.join(rootDir, 'backend', 'framer-modules.json')
+  ).trim();
 
   // Demo checkout is ONLY allowed when no real payment gateway is configured and we are NOT in production
   // (unless explicitly forced with ALLOW_DEMO_CHECKOUT=true in non-production).
@@ -116,6 +119,7 @@ function createConfig(rootDir, overrides = {}) {
     databasePath,
     legacyLicenseFile,
     catalogFile,
+    framerModulesFile,
     resendApiKey: String(env.RESEND_API_KEY || '').trim(),
     emailFrom: String(env.EMAIL_FROM || 'FrameVault <receipts@framevault.dev>').trim(),
     trustProxy: String(env.TRUST_PROXY || 'true').toLowerCase() !== 'false'

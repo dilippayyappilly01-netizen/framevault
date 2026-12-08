@@ -1413,6 +1413,24 @@
       });
 
       loadAffiliateData();
+      try {
+        const pv = JSON.stringify({
+          type: 'pageview',
+          path: window.location.pathname || '/affiliate',
+          target: '',
+          referrer: document.referrer || ''
+        });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/analytics/event', new Blob([pv], { type: 'application/json' }));
+        } else {
+          fetch('/api/analytics/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: pv,
+            keepalive: true
+          }).catch(() => {});
+        }
+      } catch (_) {}
     })();
   </script>
 </body>

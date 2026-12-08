@@ -33,7 +33,12 @@ const {
 const razorpayDefault = require('./backend/razorpay');
 const { sendLicenseReceiptEmail } = require('./backend/email');
 const { loadCatalog, compileComponentHtml, makeCompressedAsset } = require('./backend/compiler');
-const { convertHtmlToReactTsx, convertHtmlToFramerTsx } = require('./backend/reactConverter');
+const {
+  convertHtmlToReactTsx,
+  convertHtmlToFramerTsx,
+  buildFramerEmbedHtml,
+  getFramerIntrinsicSize
+} = require('./backend/reactConverter');
 const {
   getComponentCliSlug,
   buildCliCommands,
@@ -45,6 +50,26 @@ const {
 const { buildFigmaBundle } = require('./backend/figmaExporter');
 const { handleMcpJsonRpc } = require('./backend/remoteMcp');
 const { renderAnalyticsDashboardHtml } = require('./backend/analyticsDashboard');
+const {
+  DEFAULT_CANONICAL_ORIGIN,
+  resolveCategorySection,
+  resolveHubBySlug,
+  resolveComponentBySlug,
+  renderCategoryPageHtml,
+  renderHubPageHtml,
+  renderComponentPageHtml,
+  buildDynamicSitemapXml
+} = require('./backend/seoPages');
+const {
+  MCP_PAGES,
+  GUIDE_PAGES,
+  resolveMcpPage,
+  resolveGuidePage,
+  renderMcpPageHtml,
+  renderGuidesIndexHtml,
+  renderGuidePageHtml
+} = require('./backend/mcpGuidesPages');
+const { renderOgImagePng } = require('./backend/ogImage');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -638,8 +663,10 @@ function createAppServer(configOverrides = {}, deps = {}) {
       if (newCookieHeader) headers['Set-Cookie'] = newCookieHeader;
 
       const resolvedKey = license ? (license.displayKey || license.licenseKey) : null;
+      const framerModules = db.getFramerModuleMap();
       return sendJson(req, res, config, 200, {
         unlocked: Boolean(license),
+        isOwner: Boolean(license && license.isOwner),
         priceCents: config.licensePriceCents,
         currency: config.licenseCurrency,
         price: config.licensePriceDisplay,
@@ -654,7 +681,8 @@ function createAppServer(configOverrides = {}, deps = {}) {
         licenseKey: resolvedKey,
         enablingKey: resolvedKey,
         email: license ? license.email : (sessionUser ? sessionUser.email : null),
-        method: license ? license.method : null
+        method: license ? license.method : null,
+        framerSyncedIds: Object.keys(framerModules)
       }, headers);
     }
 
@@ -1172,9 +1200,11 @@ function createAppServer(configOverrides = {}, deps = {}) {
         const cookie = buildAccessCookieHeader(ownerLicense.licenseKey, req, config, db.signingSecret);
         return sendJson(req, res, config, 200, {
           unlocked: true,
+          isOwner: true,
           licenseKey: ownerLicense.displayKey || 'OWNER-ACCESS',
           email: ownerLicense.email,
-          method: ownerLicense.method
+          method: ownerLicense.method,
+          framerSyncedIds: Object.keys(db.getFramerModuleMap())
         }, { 'Set-Cookie': cookie });
       }
 
@@ -1319,10 +1349,27 @@ function createAppServer(configOverrides = {}, deps = {}) {
       const rawFmt = String(body.format || 'html').trim().toLowerCase();
       const format = rawFmt === 'framer' ? 'framer' : rawFmt === 'tsx' ? 'tsx' : 'html';
       const html = compileComponentHtml(comp, body.controlParameterSet || null, { forIframe: false });
+      const publicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/+$/, '');
       if (format === 'tsx' || format === 'framer') {
+        const convMeta = {
+          section: comp.section,
+          name: comp.name,
+          id: comp.id,
+          folderPath: comp.folderPath,
+          defaultBgColor: comp.defaultBgColor,
+           ...(format === 'framer' ? { publicBaseUrl: publicBase } : {})
+        };
         const reactOut = format === 'framer'
-          ? convertHtmlToFramerTsx(html, { section: comp.section, name: comp.name, id: comp.id })
-          : convertHtmlToReactTsx(html, { section: comp.section, name: comp.name, id: comp.id });
+          ? convertHtmlToFramerTsx(html, convMeta)
+          : convertHtmlToReactTsx(html, convMeta);
+        const moduleUrl = format === 'framer' ? db.getFramerModuleUrl(comp.id) : null;
+        const embedHtml = format === 'framer'
+          ? buildFramerEmbedHtml(html, {
+              title: comp.displayTitle || comp.name,
+              publicBaseUrl: publicBase,
+              folderPath: comp.folderPath
+            })
+          : undefined;
         return sendJson(
           req,
           res,
@@ -1335,6 +1382,15 @@ function createAppServer(configOverrides = {}, deps = {}) {
             html,
             componentName: reactOut.componentName,
             filename: reactOut.filename,
+            ...(format === 'framer'
+              ? {
+                  moduleUrl,
+                  hasModuleUrl: Boolean(moduleUrl),
+                  embedHtml,
+                  intrinsicWidth: reactOut.intrinsicWidth,
+                  intrinsicHeight: reactOut.intrinsicHeight
+                }
+              : {}),
             dailyUsage
           },
           { 'Cache-Control': 'no-store' }
@@ -1484,9 +1540,18 @@ function createAppServer(configOverrides = {}, deps = {}) {
       let safeFilename;
 
       if (format === 'tsx' || format === 'framer') {
+        const publicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/+$/, '');
+        const convMeta = {
+          section: compMeta?.section,
+          name: compMeta?.name,
+          id: compMeta?.id,
+          folderPath: compMeta?.folderPath,
+          defaultBgColor: compMeta?.defaultBgColor,
+          ...(format === 'framer' ? { publicBaseUrl: publicBase } : {})
+        };
         const reactOut = format === 'framer'
-          ? convertHtmlToFramerTsx(html, { section: compMeta?.section, name: compMeta?.name, id: compMeta?.id })
-          : convertHtmlToReactTsx(html, { section: compMeta?.section, name: compMeta?.name, id: compMeta?.id });
+          ? convertHtmlToFramerTsx(html, convMeta)
+          : convertHtmlToReactTsx(html, convMeta);
         outContent = reactOut.tsx;
         contentType = 'text/plain; charset=utf-8';
         const rawTsx = path
@@ -1921,6 +1986,95 @@ ${nodesHtml}
       return sendJson(req, res, config, 200, { ...bundle, dailyUsage }, { 'Cache-Control': 'no-store' });
     }
 
+    // 11B-Framer. Licensed or Signed-In (3/day free) Framer Canvas Copy-Paste Bundle (POST /api/framer)
+    if (safeUrl === '/api/framer' && req.method === 'POST') {
+      const license = verifyLicenseFromRequest(req, db);
+      const sessionUser = license ? null : verifySessionFromRequest(req, db);
+      if (!license && !sessionUser) {
+        return sendJson(req, res, config, 402, {
+          error: `Create a free account (or sign in) for any 3 free components/day, or get the complete license (${config.licensePriceDisplay} one-time, not monthly) for unlimited Framer components.`,
+          authSuggested: true,
+          dailyLimit: FREE_DAILY_COMPONENT_LIMIT,
+          priceCents: config.licensePriceCents,
+          price: config.licensePriceDisplay
+        });
+      }
+      if (!enforceRateLimit(req, res, 'framer-bundle', 120, 60_000)) return;
+
+      let body;
+      try {
+        body = await readJsonBody(req, 8 * 1024 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+
+      const comp = catalog.byId.get(String(body.id || ''));
+      if (!comp) {
+        return sendJson(req, res, config, 404, { error: 'Component not found' });
+      }
+
+      let dailyUsage = null;
+      if (!license && sessionUser) {
+        const authCheck = authorizeSignedInComponentUsage(sessionUser, comp.id, 'Framer exports');
+        if (!authCheck.allowed) {
+          return sendJson(req, res, config, authCheck.status, authCheck.body, { 'Cache-Control': 'no-store' });
+        }
+        dailyUsage = authCheck.dailyUsage;
+      }
+
+      const publicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/+$/, '');
+      const compiledHtml = compileComponentHtml(comp, body.controlParameterSet || null, { forIframe: false });
+      const framerOut = convertHtmlToFramerTsx(compiledHtml, {
+        section: comp.section,
+        name: comp.name,
+        id: comp.id,
+        folderPath: comp.folderPath,
+        defaultBgColor: comp.defaultBgColor,
+        publicBaseUrl: publicBase
+      });
+      const embedHtml = buildFramerEmbedHtml(compiledHtml, {
+        title: comp.displayTitle || comp.name,
+        publicBaseUrl: publicBase,
+        folderPath: comp.folderPath
+      });
+      const figmaBundle = buildFigmaBundle(comp, body.controlParameterSet || comp.controlParameterSet, compiledHtml, {
+        preset: body.preset || 'desktop',
+        includeSwatches: false
+      });
+      const moduleUrl = db.getFramerModuleUrl(comp.id);
+
+      db.logExport(license ? license.licenseKey : `free-daily:${sessionUser.id}`, `${comp.id}:framer`);
+
+      return sendJson(
+        req,
+        res,
+        config,
+        200,
+        {
+          id: comp.id,
+          section: comp.section,
+          name: comp.name,
+          title: comp.displayTitle || comp.name,
+          componentName: framerOut.componentName,
+          filename: framerOut.filename,
+          moduleUrl,
+          hasModuleUrl: Boolean(moduleUrl),
+          tsx: framerOut.tsx,
+          code: framerOut.tsx,
+          embedHtml,
+          svg: figmaBundle.svg,
+          width: figmaBundle.width,
+          height: figmaBundle.height,
+          intrinsicWidth: framerOut.intrinsicWidth,
+          intrinsicHeight: framerOut.intrinsicHeight,
+          palette: figmaBundle.palette,
+          isOwner: Boolean(license && license.isOwner),
+          dailyUsage
+        },
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
     // 11C. Licensed or Signed-In (3/day free) Editable Figma Download (POST /api/export-figma — .svg or .figma-tokens.json)
     if (safeUrl === '/api/export-figma' && req.method === 'POST') {
       const license = verifyLicenseFromRequest(req, db);
@@ -2277,6 +2431,14 @@ ${nodesHtml}
       const responseHeaders = { ...mcpCorsHeaders };
       const sessionId = incomingSessionId || crypto.randomUUID();
 
+      const mcpPublicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/+$/, '');
+      const mcpCtx = {
+        catalog,
+        rootDir,
+        publicBaseUrl: mcpPublicBase,
+        getFramerModuleUrl: (compId) => db.getFramerModuleUrl(compId)
+      };
+
       // Support JSON-RPC 2.0 batch requests as well as single messages
       if (Array.isArray(body)) {
         const responses = [];
@@ -2284,7 +2446,7 @@ ${nodesHtml}
           if (item && item.method === 'initialize') {
             responseHeaders['Mcp-Session-Id'] = sessionId;
           }
-          const resItem = handleMcpJsonRpc(item, { catalog, rootDir });
+          const resItem = handleMcpJsonRpc(item, mcpCtx);
           if (resItem.payload !== null) responses.push(resItem.payload);
         }
         console.log(`[mcp] POST ${safeUrl} batch(${body.length}) -> ${responses.length ? 200 : 202}`);
@@ -2298,7 +2460,7 @@ ${nodesHtml}
       if (body && body.method === 'initialize') {
         responseHeaders['Mcp-Session-Id'] = sessionId;
       }
-      const result = handleMcpJsonRpc(body, { catalog, rootDir });
+      const result = handleMcpJsonRpc(body, mcpCtx);
       console.log(`[mcp] POST ${safeUrl} method=${body?.method || 'unknown'} -> ${result.status}`);
       if (result.status === 202 || result.payload === null) {
         res.writeHead(202, applySecurityHeaders(req, res, config, responseHeaders));
@@ -2486,6 +2648,274 @@ ${nodesHtml}
       }
 
       return sendJson(req, res, config, 404, { error: 'Unknown Figma plugin endpoint' }, figmaCorsHeaders);
+    }
+
+    // 14B-Framer. Official FrameVault Framer Plugin API (/api/framer-plugin/* — CORS enabled for Framer plugin iframe)
+    if (safeUrl.startsWith('/api/framer-plugin/')) {
+      const framerCorsHeaders = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, X-Owner-Key, Content-Type',
+        'Cache-Control': 'no-store'
+      };
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, applySecurityHeaders(req, res, config, framerCorsHeaders));
+        return res.end();
+      }
+
+      let license = verifyLicenseFromRequest(req, db);
+      if (!license) {
+        const authHeader = String(req.headers.authorization || '').trim();
+        const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+        if (bearerMatch) {
+          const rawKey = bearerMatch[1].trim();
+          license = db.findActiveLicenseByKey(rawKey) || db.findActiveLicenseByKey(rawKey.toUpperCase());
+        }
+      }
+
+      if (!license) {
+        return sendJson(
+          req,
+          res,
+          config,
+          401,
+          {
+            error: `Valid FrameVault All-Access license key (${config.licensePriceDisplay}) required. Sign in with your OK-PRO-... license key.`
+          },
+          framerCorsHeaders
+        );
+      }
+
+      const publicBase = (config.publicUrl || resolveOrigin(req, config)).replace(/\/$/, '');
+      const mcpUrl = `${publicBase}/api/mcp`;
+      const moduleMap = db.getFramerModuleMap();
+
+      if (safeUrl === '/api/framer-plugin/verify' && req.method === 'GET') {
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          {
+            unlocked: true,
+            isOwner: Boolean(license.isOwner),
+            email: license.email,
+            licenseKey: license.isOwner ? (license.displayKey || 'OWNER-ACCESS') : license.licenseKey,
+            totalComponents: catalog.components.length,
+            syncedModulesCount: Object.keys(moduleMap).length,
+            mcpUrl
+          },
+          framerCorsHeaders
+        );
+      }
+
+      if (safeUrl === '/api/framer-plugin/catalog' && req.method === 'GET') {
+        const sectionsMap = new Map();
+        const items = catalog.components.map(c => {
+          sectionsMap.set(c.section, (sectionsMap.get(c.section) || 0) + 1);
+          const intrinsic = getFramerIntrinsicSize(c.section);
+          const modUrl = moduleMap[c.id] || null;
+          return {
+            id: c.id,
+            name: c.name,
+            section: c.section,
+            title: c.displayTitle || c.rawTitle || c.name,
+            engine: c.engine || 'WEBGL 3D',
+            defaultBgColor: c.defaultBgColor || '#000000',
+            hasImages: Boolean(c.hasImages),
+            intrinsicWidth: intrinsic.width,
+            intrinsicHeight: intrinsic.height,
+            moduleUrl: modUrl,
+            hasModuleUrl: Boolean(modUrl)
+          };
+        });
+        const sections = Array.from(sectionsMap.entries()).map(([name, count]) => ({ name, count }));
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          {
+            totalComponents: items.length,
+            syncedModulesCount: Object.keys(moduleMap).length,
+            isOwner: Boolean(license.isOwner),
+            mcpUrl,
+            sections,
+            components: items
+          },
+          framerCorsHeaders
+        );
+      }
+
+      if (safeUrl.startsWith('/api/framer-plugin/preview/') && req.method === 'GET') {
+        const compId = decodeURIComponent(safeUrl.slice('/api/framer-plugin/preview/'.length));
+        const comp = catalog.byId.get(compId);
+        if (!comp) {
+          return sendJson(req, res, config, 404, { error: 'Component not found' }, framerCorsHeaders);
+        }
+        let previewHtml = compileComponentHtml(comp, null, { forIframe: true });
+        const htmlDirRel = path.posix.dirname(String(comp.htmlPath || '').replace(/\\/g, '/'));
+        const encodedDir = htmlDirRel
+          .split('/')
+          .filter(Boolean)
+          .map(seg => encodeURIComponent(seg))
+          .join('/');
+        const baseHref = `${publicBase}/${encodedDir}/`;
+        if (/<base\b[^>]*>/i.test(previewHtml)) {
+          previewHtml = previewHtml.replace(/<base\b[^>]*>/i, `<base href="${baseHref}">`);
+        } else if (/<head[^>]*>/i.test(previewHtml)) {
+          previewHtml = previewHtml.replace(/<head([^>]*)>/i, `<head$1><base href="${baseHref}">`);
+        } else {
+          previewHtml = `<base href="${baseHref}">` + previewHtml;
+        }
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          {
+            id: comp.id,
+            name: comp.name,
+            section: comp.section,
+            title: comp.displayTitle || comp.name,
+            previewHtml
+          },
+          framerCorsHeaders
+        );
+      }
+
+      if (safeUrl.startsWith('/api/framer-plugin/code/') && req.method === 'GET') {
+        const compId = decodeURIComponent(safeUrl.slice('/api/framer-plugin/code/'.length));
+        const comp = catalog.byId.get(compId);
+        if (!comp) {
+          return sendJson(req, res, config, 404, { error: 'Component not found' }, framerCorsHeaders);
+        }
+        const html = compileComponentHtml(comp, null, { forIframe: false });
+        const framerOut = convertHtmlToFramerTsx(html, {
+          section: comp.section,
+          name: comp.name,
+          id: comp.id,
+          folderPath: comp.folderPath,
+          defaultBgColor: comp.defaultBgColor,
+          publicBaseUrl: publicBase
+        });
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          {
+            id: comp.id,
+            format: 'framer',
+            componentName: framerOut.componentName,
+            filename: framerOut.filename,
+            code: framerOut.tsx,
+            tsx: framerOut.tsx,
+            intrinsicWidth: framerOut.intrinsicWidth,
+            intrinsicHeight: framerOut.intrinsicHeight,
+            moduleUrl: moduleMap[comp.id] || null
+          },
+          framerCorsHeaders
+        );
+      }
+
+      if (safeUrl === '/api/framer-plugin/sync-modules' && req.method === 'POST') {
+        if (!license.isOwner) {
+          return sendJson(
+            req,
+            res,
+            config,
+            403,
+            { error: 'Owner license key (OWNER_LICENSE_KEY) required to publish global Framer module URLs.' },
+            framerCorsHeaders
+          );
+        }
+        let body;
+        try {
+          body = await readJsonBody(req, 2 * 1024 * 1024);
+        } catch (err) {
+          return sendJson(req, res, config, err.statusCode || 400, { error: err.message }, framerCorsHeaders);
+        }
+        const rawModules = body && typeof body.modules === 'object' ? body.modules : {};
+        const filtered = {};
+        for (const [k, v] of Object.entries(rawModules)) {
+          if (catalog.byId.has(k)) {
+            filtered[k] = v;
+          }
+        }
+        const saved = db.saveFramerModuleUrls(filtered, { replace: Boolean(body.replace) });
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          {
+            ok: true,
+            savedCount: saved.savedCount,
+            totalSynced: saved.totalCount,
+            invalidIds: saved.invalidIds,
+            framerSyncedIds: Object.keys(saved.modules)
+          },
+          framerCorsHeaders
+        );
+      }
+
+      return sendJson(req, res, config, 404, { error: 'Unknown Framer plugin endpoint' }, framerCorsHeaders);
+    }
+
+    // Owner-only Framer Canvas Module URL Registry Admin Endpoint (GET / POST /api/admin/framer-modules)
+    if (safeUrl === '/api/admin/framer-modules' && (req.method === 'GET' || req.method === 'POST')) {
+      const cookieLicense = verifyLicenseFromRequest(req, db);
+      const isOwner = Boolean((cookieLicense && cookieLicense.isOwner) || isOwnerRequest(req, fullUrl));
+      if (!isOwner) {
+        return sendJson(req, res, config, 401, { error: 'Owner access required.' }, { 'Cache-Control': 'no-store' });
+      }
+      if (req.method === 'GET') {
+        const modules = db.getFramerModuleMap();
+        return sendJson(
+          req,
+          res,
+          config,
+          200,
+          {
+            totalComponents: catalog.components.length,
+            syncedCount: Object.keys(modules).length,
+            modules
+          },
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+      let body;
+      try {
+        body = await readJsonBody(req, 2 * 1024 * 1024);
+      } catch (err) {
+        return sendJson(req, res, config, err.statusCode || 400, { error: err.message });
+      }
+      const rawModules = body && typeof body.modules === 'object'
+        ? body.modules
+        : (body && body.id !== undefined ? { [String(body.id)]: body.moduleUrl ?? '' } : {});
+      const filtered = {};
+      for (const [k, v] of Object.entries(rawModules)) {
+        if (catalog.byId.has(k)) {
+          filtered[k] = v;
+        }
+      }
+      const saved = db.saveFramerModuleUrls(filtered, { replace: Boolean(body.replace) });
+      return sendJson(
+        req,
+        res,
+        config,
+        200,
+        {
+          ok: true,
+          savedCount: saved.savedCount,
+          totalSynced: saved.totalCount,
+          invalidIds: saved.invalidIds,
+          framerSyncedIds: Object.keys(saved.modules)
+        },
+        { 'Cache-Control': 'no-store' }
+      );
     }
 
     // First-party privacy-friendly analytics ingestion (POST /api/analytics/event)
@@ -2955,6 +3385,303 @@ ${nodesHtml}
       }
 
       const trimmedUrl = safeUrl.length > 1 && safeUrl.endsWith('/') ? safeUrl.slice(0, -1) : safeUrl;
+      const canonicalOrigin = /^https:\/\//i.test(config.publicUrl)
+        ? config.publicUrl
+        : DEFAULT_CANONICAL_ORIGIN;
+
+      // Dynamic Open Graph PNG preview images (/og/*.png) for X, Discord, Reddit & Slack
+      if ((req.method === 'GET' || req.method === 'HEAD') && trimmedUrl.startsWith('/og/') && trimmedUrl.endsWith('.png')) {
+        const ogCacheKey = `og-png:${trimmedUrl}`;
+        let cachedPng = staticAssetCache.get(ogCacheKey);
+        if (!cachedPng) {
+          let ogOpts = null;
+          if (trimmedUrl === '/og/home.png') {
+            ogOpts = {
+              eyebrow: 'FRAMEVAULT CLOUD',
+              badge: `${catalog.components.length}+ REACT & TAILWIND UI BLOCKS`,
+              title: 'Modern UI Components & MCP Registry for React & Tailwind',
+              subtitle: 'WebGL 3D, Canvas Physics & DOM Components with shadcn CLI & Remote MCP Server.',
+              footerLeft: 'framevault.cloud',
+              footerRight: 'Cursor | Claude Code | Windsurf | Next.js',
+              theme: 'default'
+            };
+          } else {
+            const compOg = trimmedUrl.match(/^\/og\/components\/([^/]+)\.png$/);
+            const catOg = trimmedUrl.match(/^\/og\/category\/([^/]+)\.png$/);
+            const hubOg = trimmedUrl.match(/^\/og\/hub\/([^/]+)\.png$/);
+            const mcpOg = trimmedUrl.match(/^\/og\/mcp\/([^/]+)\.png$/);
+            const guideOg = trimmedUrl.match(/^\/og\/guides\/([^/]+)\.png$/);
+
+            if (compOg) {
+              const resolved = resolveComponentBySlug(compOg[1], catalog, cliSlugIndex);
+              if (resolved) {
+                const c = resolved.comp;
+                ogOpts = {
+                  eyebrow: 'FRAMEVAULT CLOUD · UI COMPONENT',
+                  badge: `${c.engine} | ${c.section.toUpperCase()}`,
+                  title: c.displayTitle || c.rawTitle || c.name,
+                  subtitle: `Interactive ${c.engine} component for React, Next.js & Tailwind CSS (${c.controlCount || 50}+ live controls).`,
+                  footerLeft: `framevault.cloud/components/${resolved.canonicalSlug}`,
+                  footerRight: 'npx shadcn add | MCP Ready',
+                  theme: c.section
+                };
+              }
+            } else if (catOg) {
+              const sec = resolveCategorySection(catOg[1], catalog);
+              if (sec) {
+                ogOpts = {
+                  eyebrow: 'FRAMEVAULT CLOUD · CATEGORY',
+                  badge: `${sec.count} INTERACTIVE COMPONENTS`,
+                  title: `${sec.name} Components for React & Tailwind`,
+                  subtitle: `Customizable ${sec.name.toLowerCase()} built with WebGL 3D, Canvas & DOM for Next.js, Tailwind & MCP.`,
+                  footerLeft: `framevault.cloud/category/${sec.id}`,
+                  footerRight: 'React TSX | shadcn CLI | MCP',
+                  theme: sec.id
+                };
+              }
+            } else if (hubOg) {
+              const hub = resolveHubBySlug(hubOg[1]);
+              if (hub) {
+                ogOpts = {
+                  eyebrow: 'FRAMEVAULT CLOUD · COMPONENT HUB',
+                  badge: hub.label.toUpperCase(),
+                  title: hub.h1,
+                  subtitle: hub.description,
+                  footerLeft: `framevault.cloud/components/${hub.slug}`,
+                  footerRight: 'React TSX | Tailwind | MCP',
+                  theme: hub.theme
+                };
+              }
+            } else if (mcpOg) {
+              const mp = MCP_PAGES.find(p => p.ogSlug === mcpOg[1]);
+              if (mp) {
+                ogOpts = {
+                  eyebrow: 'FRAMEVAULT CLOUD · MCP DOCS',
+                  badge: mp.badge,
+                  title: mp.h1,
+                  subtitle: mp.description,
+                  footerLeft: `framevault.cloud${mp.path}`,
+                  footerRight: 'Streamable HTTP MCP Server',
+                  theme: 'mcp'
+                };
+              }
+            } else if (guideOg) {
+              if (guideOg[1] === 'guides-index') {
+                ogOpts = {
+                  eyebrow: 'FRAMEVAULT CLOUD · AI GUIDES',
+                  badge: 'PROMPT & WORKFLOW TUTORIALS',
+                  title: 'Build Full Landing Pages in Cursor, Claude Code & Windsurf',
+                  subtitle: 'Practical tutorials for generating React & Tailwind UI with FrameVault Cloud MCP.',
+                  footerLeft: 'framevault.cloud/guides',
+                  footerRight: 'Cursor | Claude Code | Windsurf',
+                  theme: 'guides'
+                };
+              } else {
+                const gp = GUIDE_PAGES.find(g => g.ogSlug === guideOg[1]);
+                if (gp) {
+                  ogOpts = {
+                    eyebrow: 'FRAMEVAULT CLOUD · WORKFLOW GUIDE',
+                    badge: `${gp.editor} | ${gp.readTime}`,
+                    title: gp.h1,
+                    subtitle: gp.description,
+                    footerLeft: `framevault.cloud${gp.path}`,
+                    footerRight: 'React + Tailwind + MCP',
+                    theme: 'guides'
+                  };
+                }
+              }
+            }
+          }
+
+          if (!ogOpts) {
+            res.writeHead(404, applySecurityHeaders(req, res, config));
+            return res.end('Not found');
+          }
+
+          const pngBuf = renderOgImagePng(ogOpts);
+          const etag = `"${crypto.createHash('sha1').update(pngBuf).digest('hex').slice(0, 16)}"`;
+          cachedPng = { buf: pngBuf, etag };
+          staticAssetCache.set(ogCacheKey, cachedPng);
+        }
+
+        const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+        if (ifNoneMatch && ifNoneMatch === cachedPng.etag) {
+          res.writeHead(304, applySecurityHeaders(req, res, config, {
+            ETag: cachedPng.etag,
+            'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
+          }));
+          return res.end();
+        }
+
+        res.writeHead(200, applySecurityHeaders(req, res, config, {
+          'Content-Type': 'image/png',
+          'Content-Length': cachedPng.buf.length,
+          ETag: cachedPng.etag,
+          'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800'
+        }));
+        return res.end(req.method === 'HEAD' ? undefined : cachedPng.buf);
+      }
+
+      // Dedicated MCP Documentation & AI Prompt/Workflow Guide Routes (/mcp, /mcp/*, /guides, /guides/*)
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const mcpPage = resolveMcpPage(trimmedUrl);
+        if (mcpPage) {
+          const cacheKey = `ssr-mcp:${mcpPage.path}:${canonicalOrigin}`;
+          let entry = staticAssetCache.get(cacheKey);
+          if (!entry) {
+            const html = renderMcpPageHtml(mcpPage, canonicalOrigin);
+            entry = { asset: makeCompressedAsset(Buffer.from(html, 'utf8')) };
+            staticAssetCache.set(cacheKey, entry);
+          }
+          return sendCompressedAsset(req, res, config, entry.asset, 'text/html; charset=utf-8', {
+            'Cache-Control': 'no-cache'
+          });
+        }
+
+        if (trimmedUrl === '/guides') {
+          const cacheKey = `ssr-guides-index:${canonicalOrigin}`;
+          let entry = staticAssetCache.get(cacheKey);
+          if (!entry) {
+            const html = renderGuidesIndexHtml(canonicalOrigin);
+            entry = { asset: makeCompressedAsset(Buffer.from(html, 'utf8')) };
+            staticAssetCache.set(cacheKey, entry);
+          }
+          return sendCompressedAsset(req, res, config, entry.asset, 'text/html; charset=utf-8', {
+            'Cache-Control': 'no-cache'
+          });
+        }
+
+        const guidePage = resolveGuidePage(trimmedUrl);
+        if (guidePage) {
+          const cacheKey = `ssr-guide:${guidePage.path}:${canonicalOrigin}`;
+          let entry = staticAssetCache.get(cacheKey);
+          if (!entry) {
+            const html = renderGuidePageHtml(guidePage, canonicalOrigin);
+            entry = { asset: makeCompressedAsset(Buffer.from(html, 'utf8')) };
+            staticAssetCache.set(cacheKey, entry);
+          }
+          return sendCompressedAsset(req, res, config, entry.asset, 'text/html; charset=utf-8', {
+            'Cache-Control': 'no-cache'
+          });
+        }
+      }
+
+      // Standalone crawlable Category, Framework Hub & Component Detail Routes (/category/:section & /components/:slug)
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (trimmedUrl === '/category' || trimmedUrl === '/categories' || trimmedUrl === '/components') {
+          res.writeHead(302, applySecurityHeaders(req, res, config, { Location: '/' }));
+          return res.end();
+        }
+
+        const catMatch = trimmedUrl.match(/^\/category\/([^/]+)$/);
+        if (catMatch) {
+          const rawSec = catMatch[1];
+          const section = resolveCategorySection(rawSec, catalog);
+          if (!section) {
+            res.writeHead(404, applySecurityHeaders(req, res, config));
+            return res.end('Not found');
+          }
+          let decodedSec = '';
+          try { decodedSec = decodeURIComponent(rawSec); } catch (_) {}
+          if (decodedSec !== section.id) {
+            res.writeHead(301, applySecurityHeaders(req, res, config, {
+              Location: `/category/${encodeURIComponent(section.id)}`
+            }));
+            return res.end();
+          }
+
+          const indexPath = path.resolve(rootDir, './index.html');
+          const stat = fs.statSync(indexPath);
+          const cacheKey = `ssr-cat:${section.id}:${canonicalOrigin}`;
+          const prev = staticAssetCache.get(cacheKey);
+          let asset;
+          if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) {
+            asset = prev.asset;
+          } else {
+            const baseHtml = fs.readFileSync(indexPath, 'utf8');
+            const html = renderCategoryPageHtml({
+              baseHtml,
+              section,
+              catalog,
+              origin: canonicalOrigin
+            });
+            asset = makeCompressedAsset(Buffer.from(html, 'utf8'));
+            staticAssetCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, asset });
+          }
+          return sendCompressedAsset(req, res, config, asset, 'text/html; charset=utf-8', {
+            'Cache-Control': 'no-cache'
+          });
+        }
+
+        const compMatch = trimmedUrl.match(/^\/components\/([^/]+)$/);
+        if (compMatch) {
+          const rawSlug = compMatch[1];
+
+          // Check Framework & Use-Case Hub slugs first (/components/react, /components/tailwind, /components/hero-sections, etc.)
+          const hub = resolveHubBySlug(rawSlug);
+          if (hub) {
+            const indexPath = path.resolve(rootDir, './index.html');
+            const stat = fs.statSync(indexPath);
+            const cacheKey = `ssr-hub:${hub.slug}:${canonicalOrigin}`;
+            const prev = staticAssetCache.get(cacheKey);
+            let asset;
+            if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) {
+              asset = prev.asset;
+            } else {
+              const baseHtml = fs.readFileSync(indexPath, 'utf8');
+              const html = renderHubPageHtml({
+                baseHtml,
+                hub,
+                catalog,
+                origin: canonicalOrigin
+              });
+              asset = makeCompressedAsset(Buffer.from(html, 'utf8'));
+              staticAssetCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, asset });
+            }
+            return sendCompressedAsset(req, res, config, asset, 'text/html; charset=utf-8', {
+              'Cache-Control': 'no-cache'
+            });
+          }
+
+          const resolved = resolveComponentBySlug(rawSlug, catalog, cliSlugIndex);
+          if (!resolved) {
+            res.writeHead(404, applySecurityHeaders(req, res, config));
+            return res.end('Not found');
+          }
+          let decodedSlug = '';
+          try { decodedSlug = decodeURIComponent(rawSlug); } catch (_) {}
+          if (decodedSlug !== resolved.canonicalSlug) {
+            res.writeHead(301, applySecurityHeaders(req, res, config, {
+              Location: `/components/${encodeURIComponent(resolved.canonicalSlug)}`
+            }));
+            return res.end();
+          }
+
+          const indexPath = path.resolve(rootDir, './index.html');
+          const stat = fs.statSync(indexPath);
+          const cacheKey = `ssr-comp:${resolved.canonicalSlug}:${canonicalOrigin}`;
+          const prev = staticAssetCache.get(cacheKey);
+          let asset;
+          if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) {
+            asset = prev.asset;
+          } else {
+            const baseHtml = fs.readFileSync(indexPath, 'utf8');
+            const html = renderComponentPageHtml({
+              baseHtml,
+              comp: resolved.comp,
+              canonicalSlug: resolved.canonicalSlug,
+              catalog,
+              origin: canonicalOrigin
+            });
+            asset = makeCompressedAsset(Buffer.from(html, 'utf8'));
+            staticAssetCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, asset });
+          }
+          return sendCompressedAsset(req, res, config, asset, 'text/html; charset=utf-8', {
+            'Cache-Control': 'no-cache'
+          });
+        }
+      }
+
       const relPath = PRETTY_PAGE_ROUTES.get(trimmedUrl) || safeUrl;
       const normalizedRel = relPath.replace(/\\/g, '/');
 
@@ -3014,7 +3741,7 @@ ${nodesHtml}
               res.writeHead(404, applySecurityHeaders(req, res, config));
               return res.end('Not found');
             }
-            const cacheKey = `sitemap:${resolvedPath}`;
+            const cacheKey = `sitemap:${resolvedPath}:${canonicalOrigin}`;
             const prev = staticAssetCache.get(cacheKey);
             if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) {
               asset = prev.asset;
@@ -3028,7 +3755,12 @@ ${nodesHtml}
                 if (!mappedFile) return block;
                 return fs.existsSync(path.resolve(rootDir, '.' + mappedFile)) ? block : '';
               });
-              asset = makeCompressedAsset(Buffer.from(filteredXml, 'utf8'));
+              const dynamicXml = buildDynamicSitemapXml({
+                baseXml: filteredXml,
+                catalog,
+                origin: canonicalOrigin
+              });
+              asset = makeCompressedAsset(Buffer.from(dynamicXml, 'utf8'));
               staticAssetCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, asset });
             }
           } else {

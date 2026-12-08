@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Button 08 — Morphing Blob Jelly</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    display: grid;
+    place-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  .jelly-wrap {
+    position: relative;
+    width: 300px;
+    height: 136px;
+    display: grid;
+    place-items: center;
+  }
+
+  #jellyCanvas {
+    position: absolute;
+    inset: 0;
+    width: 300px;
+    height: 136px;
+    pointer-events: none;
+  }
+
+  .jelly-hit {
+    position: relative;
+    z-index: 2;
+    width: 224px;
+    height: 68px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: #09090b;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
+</head>
+<body>
+  <div class="jelly-wrap" id="wrap">
+    <canvas id="jellyCanvas" width="300" height="136"></canvas>
+    <button class="jelly-hit" id="btn" type="button">
+      <span id="label">Squish Me</span>
+    </button>
+  </div>
+
+  <script>
+    const wrap = document.getElementById('wrap');
+    const canvas = document.getElementById('jellyCanvas');
+    const ctx = canvas.getContext('2d');
+    const btn = document.getElementById('btn');
+    const label = document.getElementById('label');
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = 300, H = 136;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.scale(dpr, dpr);
+
+    const CX = W / 2, CY = H / 2;
+    const HALF_W = 80;
+    const R = 34;
+    const NUM = 44;
+
+    const points = [];
+    const straightLen = HALF_W * 2;
+    const arcLen = Math.PI * R;
+    const totalPerim = straightLen * 2 + arcLen * 2;
+
+    for (let i = 0; i < NUM; i++) {
+      let s = (i / NUM) * totalPerim;
+      let bx, by, nx, ny;
+
+      if (s < straightLen) {
+        bx = CX - HALF_W + s;
+        by = CY - R;
+        nx = 0; ny = -1;
+      } else if (s < straightLen + arcLen) {
+        const a = -Math.PI / 2 + ((s - straightLen) / arcLen) * Math.PI;
+        bx = CX + HALF_W + Math.cos(a) * R;
+        by = CY + Math.sin(a) * R;
+        nx = Math.cos(a); ny = Math.sin(a);
+      } else if (s < straightLen * 2 + arcLen) {
+        bx = CX + HALF_W - (s - straightLen - arcLen);
+        by = CY + R;
+        nx = 0; ny = 1;
+      } else {
+        const a = Math.PI / 2 + ((s - straightLen * 2 - arcLen) / arcLen) * Math.PI;
+        bx = CX - HALF_W + Math.cos(a) * R;
+        by = CY + Math.sin(a) * R;
+        nx = Math.cos(a); ny = Math.sin(a);
+      }
+
+      points.push({ bx, by, x: bx, y: by, vx: 0, vy: 0, nx, ny });
+    }
+
+    let mx = -999, my = -999, prevMx = -999, prevMy = -999;
+    let colorMode = 0;
+    const palettes = [
+      ['#d9f99d', '#a3e635', '#22c55e', 'Squish Me'],
+      ['#fecdd3', '#fb7185', '#f43f5e', 'Bouncy!'],
+      ['#bae6fd', '#38bdf8', '#6366f1', 'Wobble On']
+    ];
+
+    wrap.addEventListener('pointermove', (e) => {
+      const rect = wrap.getBoundingClientRect();
+      prevMx = mx; prevMy = my;
+      mx = e.clientX - rect.left;
+      my = e.clientY - rect.top;
+
+      const mvx = prevMx === -999 ? 0 : Math.max(-18, Math.min(18, mx - prevMx));
+      const mvy = prevMy === -999 ? 0 : Math.max(-18, Math.min(18, my - prevMy));
+
+      for (const p of points) {
+        const dx = p.x - mx;
+        const dy = p.y - my;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 56) {
+          const force = (1 - dist / 56) * 0.42;
+          p.vx += mvx * force + (dx / (dist + 1)) * 0.7;
+          p.vy += mvy * force + (dy / (dist + 1)) * 0.7;
+        }
+      }
+    });
+
+    wrap.addEventListener('pointerleave', () => {
+      mx = my = prevMx = prevMy = -999;
+    });
+
+    btn.addEventListener('click', () => {
+      colorMode = (colorMode + 1) % palettes.length;
+      label.textContent = palettes[colorMode][3];
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const wave = Math.sin(i * 0.9) * 5.2 + 4.2;
+        p.vx += p.nx * wave;
+        p.vy += p.ny * wave;
+      }
+    });
+
+    function animate() {
+      ctx.clearRect(0, 0, W, H);
+
+      for (let i = 0; i < NUM; i++) {
+        const p = points[i];
+        const prev = points[(i - 1 + NUM) % NUM];
+        const next = points[(i + 1) % NUM];
+
+        const fx = (p.bx - p.x) * 0.14 + ((prev.x - prev.bx) + (next.x - next.bx)) * 0.04;
+        const fy = (p.by - p.y) * 0.14 + ((prev.y - prev.by) + (next.y - next.by)) * 0.04;
+        p.vx = (p.vx + fx) * 0.84;
+        p.vy = (p.vy + fy) * 0.84;
+      }
+      for (const p of points) {
+        p.x += p.vx;
+        p.y += p.vy;
+      }
+
+      const [c0, c1, c2] = palettes[colorMode];
+      const grad = ctx.createLinearGradient(CX - 110, CY - 40, CX + 110, CY + 40);
+      grad.addColorStop(0, c0);
+      grad.addColorStop(0.5, c1);
+      grad.addColorStop(1, c2);
+
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < NUM; i++) {
+        const cur = points[i];
+        const next = points[(i + 1) % NUM];
+        const midX = (cur.x + next.x) * 0.5;
+        const midY = (cur.y + next.y) * 0.5;
+        if (i === 0) {
+          const prev = points[NUM - 1];
+          ctx.moveTo((prev.x + cur.x) * 0.5, (prev.y + cur.y) * 0.5);
+        }
+        ctx.quadraticCurveTo(cur.x, cur.y, midX, midY);
+      }
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(CX, CY - 22, 86, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+</html>

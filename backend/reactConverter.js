@@ -746,8 +746,11 @@ ${fontEffectBlock}${imgBaseLine}
       }
     }) as Document;
 
+    const winStore: Record<string | symbol, any> = {};
+
     const scopedWin = new Proxy(window, {
       get(target, prop) {
+        if (prop in winStore) return winStore[prop];
         if (prop === 'innerWidth') return root.clientWidth || target.innerWidth;
         if (prop === 'innerHeight') return root.clientHeight || target.innerHeight;
         if (prop === 'requestAnimationFrame') return scopedRaf;
@@ -767,6 +770,13 @@ ${fontEffectBlock}${imgBaseLine}
         }
         const val = Reflect.get(target, prop);
         return typeof val === 'function' ? val.bind(target) : val;
+      },
+      set(target, prop, value) {
+        if (typeof prop === 'string' && (prop.startsWith('__OK_') || prop.startsWith('__ok'))) {
+          winStore[prop] = value;
+          return true;
+        }
+        return Reflect.set(target, prop, value);
       }
     }) as Window;
 
@@ -812,8 +822,9 @@ ${fontEffectBlock}${imgBaseLine}
       ? `  useEffect(() => {${fontEffectBlock}\n  }, []);`
       : '';
 
+  const defaultImgPath = resolveDefaultImageBasePath(meta);
   const destructuredProps = parts.hasLocalImages
-    ? `{ className, style, width = '100%', height = '100%', blendMode = ${JSON.stringify(defaultBlendMode)}, transparentBackground = ${defaultTransparentBg}, edgeFeather = ${defaultEdgeFeather}, imageBasePath = 'images' }`
+    ? `{ className, style, width = '100%', height = '100%', blendMode = ${JSON.stringify(defaultBlendMode)}, transparentBackground = ${defaultTransparentBg}, edgeFeather = ${defaultEdgeFeather}, imageBasePath = ${JSON.stringify(defaultImgPath)} }`
     : `{ className, style, width = '100%', height = '100%', blendMode = ${JSON.stringify(defaultBlendMode)}, transparentBackground = ${defaultTransparentBg}, edgeFeather = ${defaultEdgeFeather} }`;
 
   const tsx = `'use client';
@@ -871,10 +882,88 @@ export default ${componentName};
   };
 }
 
+function resolveDefaultImageBasePath(meta = {}) {
+  if (meta.defaultImageBasePath) {
+    return String(meta.defaultImageBasePath).replace(/\/+$/, '');
+  }
+  if (meta.publicBaseUrl && meta.folderPath) {
+    const base = String(meta.publicBaseUrl).replace(/\/+$/, '');
+    const cleanFolder = String(meta.folderPath)
+      .replace(/\\/g, '/')
+      .replace(/^\/+|\/+$/g, '')
+      .split('/')
+      .filter(Boolean)
+      .map(seg => encodeURIComponent(seg))
+      .join('/');
+    if (base && cleanFolder) {
+      return `${base}/${cleanFolder}/images`;
+    }
+  }
+  return 'images';
+}
+
+function getFramerIntrinsicSize(section = '') {
+  const sec = String(section || '').trim().toLowerCase();
+  if (sec === 'buttons' || sec === 'button') {
+    return { width: 300, height: 96 };
+  }
+  if (sec === 'orbs' || sec === 'cubes' || sec === 'assets') {
+    return { width: 640, height: 640 };
+  }
+  return { width: 1200, height: 720 };
+}
+
+function extractDefaultBgHex(html, meta = {}) {
+  if (meta.defaultBgColor && /^#[0-9a-fA-F]{3,6}$/.test(String(meta.defaultBgColor).trim())) {
+    return String(meta.defaultBgColor).trim();
+  }
+  const src = String(html || '');
+  const stateBg = src.match(/"backgroundColor"\s*:\s*"(#[0-9a-fA-F]{3,6})"/);
+  if (stateBg) return stateBg[1];
+  const cssBg = src.match(/body\s*\{[^}]*?\bbackground(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6})\b/i);
+  if (cssBg) return cssBg[1];
+  return '#000000';
+}
+
+function buildFramerEmbedHtml(compiledHtml, meta = {}) {
+  let htmlDoc = String(compiledHtml || '');
+  if (meta.publicBaseUrl && meta.folderPath && !/<base\b/i.test(htmlDoc)) {
+    const base = String(meta.publicBaseUrl).replace(/\/+$/, '');
+    const cleanFolder = String(meta.folderPath)
+      .replace(/\\/g, '/')
+      .replace(/^\/+|\/+$/g, '')
+      .split('/')
+      .filter(Boolean)
+      .map(seg => encodeURIComponent(seg))
+      .join('/');
+    const baseTag = `<base href="${base}/${cleanFolder}/">`;
+    if (/<head[^>]*>/i.test(htmlDoc)) {
+      htmlDoc = htmlDoc.replace(/<head([^>]*)>/i, `<head$1>${baseTag}`);
+    } else {
+      htmlDoc = `${baseTag}\n${htmlDoc}`;
+    }
+  }
+  const escapedSrcDoc = htmlDoc
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;');
+  const title = String(meta.title || meta.name || 'FrameVault Component').replace(/"/g, '&quot;');
+  return `<iframe title="${title}" srcdoc="${escapedSrcDoc}" style="width:100%;height:100%;min-height:320px;border:0;display:block;overflow:hidden;background:transparent;" allow="accelerometer; autoplay; gyroscope" loading="lazy"></iframe>`;
+}
+
 function convertHtmlToFramerTsx(html, meta = {}) {
   const base = convertHtmlToReactTsx(html, meta);
   const name = base.componentName;
   const hasImages = base.tsx.includes('imageBasePath?: string;');
+  const defaultImgPath = resolveDefaultImageBasePath(meta);
+  const defaultBgColor = extractDefaultBgHex(html, meta);
+  const intrinsic = getFramerIntrinsicSize(meta.section);
+
+  const blendMatch = String(html || '').match(/data-fv-blend="([^"]+)"/i);
+  const transpMatch = String(html || '').match(/data-fv-transparent="([01])"/i);
+  const featherMatch = String(html || '').match(/data-fv-feather="(\d+)"/i);
+  const defaultBlendMode = blendMatch ? blendMatch[1] : 'normal';
+  const defaultTransparentBg = transpMatch ? transpMatch[1] === '1' : false;
+  const defaultEdgeFeather = featherMatch ? Math.max(0, Math.min(100, Number(featherMatch[1]) || 0)) : 0;
 
   // Remove Next.js 'use client' directive (Framer uses client-side React directly)
   let framerTsx = base.tsx.replace(/^'use client';\s*\n\s*/m, '');
@@ -882,19 +971,43 @@ function convertHtmlToFramerTsx(html, meta = {}) {
   // Inject Framer import right after React import
   framerTsx = framerTsx.replace(
     `import React, { useEffect, useRef } from 'react';`,
-    `import React, { useEffect, useRef } from 'react';\nimport { addPropertyControls, ControlType } from 'framer';`
+    `import React, { useEffect, useRef } from 'react';\nimport { addPropertyControls, ControlType } from 'framer';\n\nconst DEFAULT_BG_COLOR = ${JSON.stringify(defaultBgColor)};`
   );
 
   // Add Framer usage header
   framerTsx = framerTsx.replace(
     ' * Converted from FrameVault HTML component to TypeScript + React (.tsx)',
-    ' * FrameVault Framer Code Component (.tsx)\n * In Framer: Assets -> Code -> Create Code File -> Paste -> Save -> Drag onto Canvas'
+    ' * FrameVault Framer Code Component (.tsx)\n * Copy-paste directly onto Framer Canvas via Module URL or paste in Assets -> Code -> Create Code File'
   );
 
-  // Add borderRadius prop to Props interface
+  // Add Framer interactive sidebar control props to Props interface
   framerTsx = framerTsx.replace(
     '  height?: number | string;',
-    '  height?: number | string;\n  /** Corner radius in pixels (controlled from Framer sidebar) */\n  borderRadius?: number;'
+    [
+      '  height?: number | string;',
+      '  /** Play or pause live animation */',
+      '  playing?: boolean;',
+      '  /** Master animation speed multiplier (default: 1) */',
+      '  speed?: number;',
+      '  /** Reverse animation direction */',
+      '  reverse?: boolean;',
+      '  /** Stage background fill color */',
+      '  backgroundColor?: string;',
+      '  /** Hue shift in degrees (-180 to 180) */',
+      '  hueRotate?: number;',
+      '  /** Color saturation percentage (0 to 250) */',
+      '  saturate?: number;',
+      '  /** Brightness percentage (20 to 200) */',
+      '  brightness?: number;',
+      '  /** Stage zoom / scale multiplier (0.4 to 2.2) */',
+      '  scale?: number;',
+      '  /** Ambient drop-shadow glow radius in pixels */',
+      '  glowIntensity?: number;',
+      '  /** Ambient glow color */',
+      '  glowColor?: string;',
+      '  /** Corner radius in pixels (controlled from Framer sidebar) */',
+      '  borderRadius?: number;'
+    ].join('\n')
   );
 
   // Use `export default function` directly with Framer JSDoc layout annotations above it
@@ -902,32 +1015,272 @@ function convertHtmlToFramerTsx(html, meta = {}) {
     '/**',
     ' * @framerSupportedLayoutWidth any-prefer-fixed',
     ' * @framerSupportedLayoutHeight any-prefer-fixed',
-    ' * @framerIntrinsicWidth 800',
-    ' * @framerIntrinsicHeight 600',
+    ` * @framerIntrinsicWidth ${intrinsic.width}`,
+    ` * @framerIntrinsicHeight ${intrinsic.height}`,
     ' */',
     `export default function ${name}(`
   ].join('\n');
   framerTsx = framerTsx.replace(`export function ${name}(`, framerAnnotations);
 
-  // Wire borderRadius into destructured props and root div style
+  // Wire Framer control props into destructured function signature
   framerTsx = framerTsx.replace(
     `height = '100%'`,
-    `height = '100%', borderRadius = 0`
-  );
-  framerTsx = framerTsx.replace(
-    `style={{ width, height, ...blendStyle, ...style }}`,
-    `style={{ position: 'relative', width, height, borderRadius, overflow: 'hidden', ...blendStyle, ...style }}`
+    `height = '100%', playing = true, speed = 1, reverse = false, backgroundColor = DEFAULT_BG_COLOR, hueRotate = 0, saturate = 100, brightness = 100, scale = 1, glowIntensity = 0, glowColor = '#38bdf8', borderRadius = 0`
   );
 
-  // Replace trailing `export default Name;` with addPropertyControls (NO `.defaultProps` which causes TS2339 in strict TS!)
+  // Inject motionRef & winStoreRef right after containerRef
+  framerTsx = framerTsx.replace(
+    `  const containerRef = useRef<HTMLDivElement>(null);`,
+    [
+      `  const containerRef = useRef<HTMLDivElement>(null);`,
+      `  const winStoreRef = useRef<Record<string | symbol, any> | null>(null);`,
+      `  const motionRef = useRef({ playing, speed, reverse });`,
+      `  motionRef.current = { playing, speed, reverse };`
+    ].join('\n')
+  );
+
+  // Upgrade scopedRaf to scale virtual animation time smoothly without restarting WebGL
+  const origRafBlock = [
+    `    const scopedRaf = (cb: FrameRequestCallback): number => {`,
+    `      if (disposed) return 0;`,
+    `      const id = window.requestAnimationFrame((ts: number) => {`,
+    `        rafIds.delete(id);`,
+    `        if (!disposed) cb(ts);`,
+    `      });`,
+    `      rafIds.add(id);`,
+    `      return id;`,
+    `    };`
+  ].join('\n');
+
+  const framerRafBlock = [
+    `    let lastRealTs: number | null = null;`,
+    `    let virtualTs = 0;`,
+    ``,
+    `    const scopedRaf = (cb: FrameRequestCallback): number => {`,
+    `      if (disposed) return 0;`,
+    `      const id = window.requestAnimationFrame((ts: number) => {`,
+    `        rafIds.delete(id);`,
+    `        if (disposed) return;`,
+    `        const m = motionRef.current;`,
+    `        const mult = m.playing ? m.speed * (m.reverse ? -1 : 1) : 0;`,
+    `        if (lastRealTs === null) {`,
+    `          lastRealTs = ts;`,
+    `          virtualTs = ts;`,
+    `        } else {`,
+    `          const dt = Math.min(100, Math.max(0, ts - lastRealTs));`,
+    `          lastRealTs = ts;`,
+    `          virtualTs += dt * mult;`,
+    `        }`,
+    `        cb(virtualTs);`,
+    `      });`,
+    `      rafIds.add(id);`,
+    `      return id;`,
+    `    };`
+  ].join('\n');
+
+  framerTsx = framerTsx.replace(origRafBlock, framerRafBlock);
+
+  // Avoid forcing 100vw/100vh inside Framer canvas layout frames; instead let Framer size the outer box
+  const origZeroSizeGuard = [
+    `    // If mounted inside an unsized (0px) parent (e.g. default Vite/Bolt #root), expand to viewport so canvas never renders 0x0`,
+    `    if (root.clientHeight < 2) {`,
+    `      root.style.height = '100vh';`,
+    `    }`,
+    `    if (root.clientWidth < 2) {`,
+    `      root.style.width = '100vw';`,
+    `    }`
+  ].join('\n');
+
+  const framerZeroSizeGuard = [
+    `    if (root.clientHeight < 2) {`,
+    `      root.style.minHeight = '${Math.min(320, intrinsic.height)}px';`,
+    `    }`,
+    `    if (root.clientWidth < 2) {`,
+    `      root.style.minWidth = '${Math.min(300, intrinsic.width)}px';`,
+    `    }`,
+    `    winStoreRef.current = winStore;`,
+    `    winStore.__OK_TICK__ = () => {`,
+    `      const m = motionRef.current;`,
+    `      return m.playing ? m.speed * (m.reverse ? -1 : 1) : 0;`,
+    `    };`
+  ].join('\n');
+
+  framerTsx = framerTsx.replace(origZeroSizeGuard, framerZeroSizeGuard);
+
+  // Sync live runtime bridge state (background / transparency / speeds) whenever Framer sidebar props change
+  const liveSyncEffect = [
+    `  useEffect(() => {`,
+    `    const ws = winStoreRef.current;`,
+    `    if (ws && ws.__OK_STATE__ && typeof ws.__okApplyLiveState === 'function') {`,
+    `      const st = ws.__OK_STATE__;`,
+    `      if (st.speeds) {`,
+    `        st.speeds.autoPlay = playing;`,
+    `        st.speeds.animationSpeed = speed;`,
+    `        st.speeds.reverseDirection = reverse;`,
+    `      }`,
+    `      if (st.colours) {`,
+    `        st.colours.blendIntoBg = Boolean(transparentBackground || (blendMode && blendMode !== 'normal'));`,
+    `        if (backgroundColor) {`,
+    `          st.colours.backgroundColor = backgroundColor;`,
+    `          st.colours.bgChanged = backgroundColor.toLowerCase() !== DEFAULT_BG_COLOR.toLowerCase();`,
+    `        }`,
+    `      }`,
+    `      try { ws.__okApplyLiveState(); } catch { /* ignore */ }`,
+    `    }`,
+    `  }, [playing, speed, reverse, transparentBackground, backgroundColor, blendMode]);`,
+    ``,
+    `  const filterParts: string[] = [];`,
+    `  if (hueRotate !== 0) filterParts.push(\`hue-rotate(\${hueRotate}deg)\`);`,
+    `  if (saturate !== 100) filterParts.push(\`saturate(\${saturate}%)\`);`,
+    `  if (brightness !== 100) filterParts.push(\`brightness(\${brightness}%)\`);`,
+    `  if (glowIntensity > 0) filterParts.push(\`drop-shadow(0 0 \${glowIntensity}px \${glowColor})\`);`,
+    `  const stageFilter = filterParts.length > 0 ? filterParts.join(' ') : undefined;`,
+    `  const isTransparent = Boolean(transparentBackground || (blendMode && blendMode !== 'normal'));`,
+    `  const outerBg = isTransparent ? 'transparent' : backgroundColor;`
+  ].join('\n');
+
+  framerTsx = framerTsx.replace(
+    `  const blendStyle: React.CSSProperties = {};`,
+    `${liveSyncEffect}\n\n  const blendStyle: React.CSSProperties = {};`
+  );
+
+  // Wrap inner container stage cleanly inside the Framer layout box so scale/filters clip inside borderRadius
+  const origReturnMatch = framerTsx.match(
+    /  return \(\n    <div\n      ref=\{containerRef\}\n      className=\{([^\r\n]+)\}\n      style=\{\{ width, height, \.\.\.blendStyle, \.\.\.style \}\}\n    >\n([\s\S]*?)\n    <\/div>\n  \);/
+  );
+  if (origReturnMatch) {
+    const classExpr = origReturnMatch[1];
+    const innerContent = origReturnMatch[2];
+    const framerReturn = [
+      `  return (`,
+      `    <div`,
+      `      style={{`,
+      `        position: 'relative',`,
+      `        width,`,
+      `        height,`,
+      `        borderRadius,`,
+      `        overflow: 'hidden',`,
+      `        background: outerBg,`,
+      `        ...blendStyle,`,
+      `        ...style,`,
+      `      }}`,
+      `    >`,
+      `      <div`,
+      `        ref={containerRef}`,
+      `        className={${classExpr}}`,
+      `        style={{`,
+      `          width: '100%',`,
+      `          height: '100%',`,
+      `          background: isTransparent ? 'transparent' : undefined,`,
+      `          transform: scale !== 1 ? \`scale(\${scale})\` : undefined,`,
+      `          transformOrigin: 'center center',`,
+      `          filter: stageFilter,`,
+      `        }}`,
+      `      >`,
+      innerContent,
+      `      </div>`,
+      `    </div>`,
+      `  );`
+    ].join('\n');
+    framerTsx = framerTsx.replace(origReturnMatch[0], framerReturn);
+  }
+
+  // Replace trailing `export default Name;` with full Framer sidebar Property Controls
   const controlsBlock = [
     `addPropertyControls(${name}, {`,
+    `  playing: {`,
+    `    type: ControlType.Boolean,`,
+    `    title: 'Animate',`,
+    `    enabledTitle: 'Play',`,
+    `    disabledTitle: 'Pause',`,
+    `    defaultValue: true,`,
+    `  },`,
+    `  speed: {`,
+    `    type: ControlType.Number,`,
+    `    title: 'Speed',`,
+    `    min: 0,`,
+    `    max: 4,`,
+    `    step: 0.05,`,
+    `    unit: 'x',`,
+    `    defaultValue: 1,`,
+    `  },`,
+    `  reverse: {`,
+    `    type: ControlType.Boolean,`,
+    `    title: 'Direction',`,
+    `    enabledTitle: 'Reverse',`,
+    `    disabledTitle: 'Forward',`,
+    `    defaultValue: false,`,
+    `  },`,
+    `  transparentBackground: {`,
+    `    type: ControlType.Boolean,`,
+    `    title: 'Transparent',`,
+    `    enabledTitle: 'Yes',`,
+    `    disabledTitle: 'No',`,
+    `    defaultValue: ${defaultTransparentBg},`,
+    `  },`,
+    `  backgroundColor: {`,
+    `    type: ControlType.Color,`,
+    `    title: 'Background',`,
+    `    defaultValue: ${JSON.stringify(defaultBgColor)},`,
+    `    hidden: (props: any) => Boolean(props.transparentBackground || (props.blendMode && props.blendMode !== 'normal')),`,
+    `  },`,
+    `  hueRotate: {`,
+    `    type: ControlType.Number,`,
+    `    title: 'Hue Shift',`,
+    `    min: -180,`,
+    `    max: 180,`,
+    `    step: 1,`,
+    `    unit: '°',`,
+    `    defaultValue: 0,`,
+    `  },`,
+    `  saturate: {`,
+    `    type: ControlType.Number,`,
+    `    title: 'Saturation',`,
+    `    min: 0,`,
+    `    max: 250,`,
+    `    step: 1,`,
+    `    unit: '%',`,
+    `    defaultValue: 100,`,
+    `  },`,
+    `  brightness: {`,
+    `    type: ControlType.Number,`,
+    `    title: 'Brightness',`,
+    `    min: 20,`,
+    `    max: 200,`,
+    `    step: 1,`,
+    `    unit: '%',`,
+    `    defaultValue: 100,`,
+    `  },`,
+    `  scale: {`,
+    `    type: ControlType.Number,`,
+    `    title: 'Scale',`,
+    `    min: 0.4,`,
+    `    max: 2.2,`,
+    `    step: 0.05,`,
+    `    unit: 'x',`,
+    `    defaultValue: 1,`,
+    `  },`,
+    `  glowIntensity: {`,
+    `    type: ControlType.Number,`,
+    `    title: 'Glow',`,
+    `    min: 0,`,
+    `    max: 60,`,
+    `    step: 1,`,
+    `    unit: 'px',`,
+    `    defaultValue: 0,`,
+    `  },`,
+    `  glowColor: {`,
+    `    type: ControlType.Color,`,
+    `    title: 'Glow Color',`,
+    `    defaultValue: '#38bdf8',`,
+    `    hidden: (props: any) => !props.glowIntensity || props.glowIntensity <= 0,`,
+    `  },`,
     `  blendMode: {`,
     `    type: ControlType.Enum,`,
     `    title: 'Blend BG',`,
     `    options: ['normal', 'screen', 'plus-lighter', 'lighten', 'multiply', 'overlay'],`,
     `    optionTitles: ['Normal', 'Screen (Dark BG)', 'Glow (Plus-Lighter)', 'Lighten', 'Multiply (Light BG)', 'Overlay'],`,
-    `    defaultValue: 'normal',`,
+    `    defaultValue: ${JSON.stringify(defaultBlendMode)},`,
     `  },`,
     `  edgeFeather: {`,
     `    type: ControlType.Number,`,
@@ -936,17 +1289,17 @@ function convertHtmlToFramerTsx(html, meta = {}) {
     `    max: 100,`,
     `    step: 1,`,
     `    unit: '%',`,
-    `    defaultValue: 0,`,
+    `    defaultValue: ${defaultEdgeFeather},`,
     `  },`,
     `  borderRadius: {`,
     `    type: ControlType.Number,`,
     `    title: 'Radius',`,
     `    min: 0,`,
-    `    max: 64,`,
+    `    max: 100,`,
     `    step: 1,`,
     `    unit: 'px',`,
     `    defaultValue: 0,`,
-    `  },${hasImages ? `\n  imageBasePath: {\n    type: ControlType.String,\n    title: 'Images URL',\n    defaultValue: 'images',\n  },` : ''}`,
+    `  },${hasImages ? `\n  imageBasePath: {\n    type: ControlType.String,\n    title: 'Images URL',\n    defaultValue: ${JSON.stringify(defaultImgPath)},\n  },` : ''}`,
     `});`
   ].join('\n');
 
@@ -955,7 +1308,9 @@ function convertHtmlToFramerTsx(html, meta = {}) {
   return {
     componentName: name,
     filename: `${name}.framer.tsx`,
-    tsx: framerTsx
+    tsx: framerTsx,
+    intrinsicWidth: intrinsic.width,
+    intrinsicHeight: intrinsic.height
   };
 }
 
@@ -969,6 +1324,8 @@ function getTsxFilenameForHtml(htmlFilePath, fallbackName) {
 module.exports = {
   convertHtmlToReactTsx,
   convertHtmlToFramerTsx,
+  buildFramerEmbedHtml,
+  getFramerIntrinsicSize,
   toPascalCase,
   slugify,
   getTsxFilenameForHtml

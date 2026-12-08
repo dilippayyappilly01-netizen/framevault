@@ -119,6 +119,18 @@ function mapAffiliateReferralRow(row, { maskCustomer = true } = {}) {
   };
 }
 
+function sanitizeFramerModuleUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  if (
+    /^https:\/\/(?:www\.)?framer\.com\/m\/[A-Za-z0-9._/-]+\.js(?:@[A-Za-z0-9._-]+)?(?:\?[A-Za-z0-9._=&%-]+)?$/.test(s) ||
+    /^https:\/\/framerusercontent\.com\/modules\/[A-Za-z0-9._/-]+\.js(?:@[A-Za-z0-9._-]+)?(?:\?[A-Za-z0-9._=&%-]+)?$/.test(s)
+  ) {
+    return s;
+  }
+  return null;
+}
+
 function generateLicenseKey() {
   const hex = crypto.randomBytes(8).toString('hex').toUpperCase();
   return `OK-PRO-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
@@ -745,15 +757,31 @@ function createDatabase(config) {
       LIMIT 25
     `).all();
 
+    const topPages = db.prepare(`
+      SELECT path, COUNT(*) AS count
+      FROM analytics_events
+      WHERE event_type = 'pageview' AND path IS NOT NULL AND path != '' AND created_at >= ?
+      GROUP BY path
+      ORDER BY count DESC
+      LIMIT 10
+    `).all(sinceIso).map(r => ({ path: r.path, count: Number(r.count) }));
+
+    const pvTotal = Number(rangePageviews.pv || 0);
+    const uvTotal = Number(rangePageviews.uv || 0);
+    const pvToday = Number(todayStats.pv || 0);
+    const uvToday = Number(todayStats.uv || 0);
+
     return {
       rangeDays: days,
       generatedAt: new Date().toISOString(),
       totals: {
         liveNow: Number(liveStats.cnt || 0),
-        pageviewsToday: Number(todayStats.pv || 0),
-        uniqueToday: Number(todayStats.uv || 0),
-        pageviews: Number(rangePageviews.pv || 0),
-        uniqueVisitors: Number(rangePageviews.uv || 0),
+        pageviewsToday: pvToday,
+        uniqueToday: uvToday,
+        pagesPerVisitToday: uvToday > 0 ? Number((pvToday / uvToday).toFixed(2)) : 0,
+        pageviews: pvTotal,
+        uniqueVisitors: uvTotal,
+        pagesPerVisit: uvTotal > 0 ? Number((pvTotal / uvTotal).toFixed(2)) : 0,
         componentViews: Number(compViews.cnt || 0),
         canvasOpens: Number(canvasOpens.cnt || 0),
         checkoutClicks: Number(checkoutClicks.cnt || 0),
@@ -761,6 +789,7 @@ function createDatabase(config) {
         totalExports: Number(stmtCountTotalExports.get()?.cnt || 0)
       },
       daily,
+      topPages,
       topReferrers,
       topComponents,
       devices,
@@ -1263,6 +1292,102 @@ function createDatabase(config) {
     };
   }
 
+  function readSeedFramerModules() {
+    if (isMemory || !config.framerModulesFile) return {};
+    try {
+      if (!fs.existsSync(config.framerModulesFile)) return {};
+      const parsed = JSON.parse(fs.readFileSync(config.framerModulesFile, 'utf8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      const clean = {};
+      for (const [compId, url] of Object.entries(parsed)) {
+        const valid = sanitizeFramerModuleUrl(url);
+        if (compId && valid) clean[String(compId).trim()] = valid;
+      }
+      return clean;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function getFramerModuleMap() {
+    const base = readSeedFramerModules();
+    try {
+      const row = stmtGetSetting.get('framer_module_urls');
+      if (row && row.value) {
+        const parsed = JSON.parse(row.value);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [compId, url] of Object.entries(parsed)) {
+            if (url === null || url === '') {
+              delete base[String(compId).trim()];
+            } else {
+              const valid = sanitizeFramerModuleUrl(url);
+              if (compId && valid) base[String(compId).trim()] = valid;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore malformed JSON in settings
+    }
+    return base;
+  }
+
+  function getFramerModuleUrl(compId) {
+    if (!compId) return null;
+    const map = getFramerModuleMap();
+    return map[String(compId).trim()] || null;
+  }
+
+  function saveFramerModuleUrls(updates, { replace = false } = {}) {
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+      return { savedCount: 0, totalCount: Object.keys(getFramerModuleMap()).length, invalidIds: [] };
+    }
+    const next = replace ? {} : getFramerModuleMap();
+    let savedCount = 0;
+    const invalidIds = [];
+
+    for (const [rawId, rawUrl] of Object.entries(updates)) {
+      const compId = String(rawId || '').trim();
+      if (!compId) continue;
+      if (rawUrl === null || rawUrl === '') {
+        if (compId in next) {
+          delete next[compId];
+          savedCount += 1;
+        }
+        continue;
+      }
+      const valid = sanitizeFramerModuleUrl(rawUrl);
+      if (!valid) {
+        invalidIds.push(compId);
+        continue;
+      }
+      next[compId] = valid;
+      savedCount += 1;
+    }
+
+    const serialized = JSON.stringify(next);
+    stmtSetSetting.run('framer_module_urls', serialized);
+    turso.enqueueWrite(
+      'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+      ['framer_module_urls', serialized]
+    );
+
+    if (!isMemory && !config.isProd && config.framerModulesFile) {
+      try {
+        fs.writeFileSync(config.framerModulesFile, JSON.stringify(next, null, 2) + '\n', 'utf8');
+      } catch (_) {
+        // Ignore read-only filesystem errors
+      }
+    }
+
+    return {
+      savedCount,
+      totalCount: Object.keys(next).length,
+      invalidIds,
+      modules: next
+    };
+  }
+
   function close() {
     db.close();
   }
@@ -1303,6 +1428,9 @@ function createDatabase(config) {
     getAffiliateDashboard,
     markAffiliateReferralPaid,
     getAdminAffiliateOverview,
+    getFramerModuleMap,
+    getFramerModuleUrl,
+    saveFramerModuleUrls,
     close
   };
 }
@@ -1311,5 +1439,6 @@ module.exports = {
   createDatabase,
   generateLicenseKey,
   toPublicUser,
+  sanitizeFramerModuleUrl,
   AFFILIATE_COMMISSION_RATE
 };

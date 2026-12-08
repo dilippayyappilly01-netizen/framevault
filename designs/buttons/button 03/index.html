@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Button 03 — Orbital Plasma Beam</title>
+<style>
+  :root {
+    --cyan: #22d3ee;
+    --violet: #a855f7;
+    --pink: #f472b6;
+    --text: #f8fafc;
+  }
+
+  @property --angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    display: grid;
+    place-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  .plasma-btn {
+    position: relative;
+    padding: 2px;
+    border: none;
+    border-radius: 16px;
+    background: conic-gradient(
+      from var(--angle),
+      transparent 0deg,
+      var(--cyan) 55deg,
+      #ffffff 72deg,
+      var(--violet) 115deg,
+      transparent 175deg,
+      transparent 200deg,
+      var(--pink) 265deg,
+      var(--cyan) 320deg,
+      transparent 360deg
+    );
+    cursor: pointer;
+    animation: orbitSpin 3.4s linear infinite;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .plasma-btn:hover {
+    animation-duration: 1.25s;
+    transform: translateY(-2px) scale(1.03);
+  }
+
+  .plasma-btn:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  .plasma-inner {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 34px;
+    border-radius: 14px;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.16), transparent 65%),
+      linear-gradient(180deg, #111322 0%, #090a14 100%);
+    color: var(--text);
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    overflow: hidden;
+  }
+
+  .plasma-inner::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 70%;
+    height: 100%;
+    background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  .plasma-btn:hover .plasma-inner::after {
+    left: 140%;
+  }
+
+  .bolt {
+    position: relative;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    color: var(--cyan);
+    filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.8));
+    transition: transform 0.3s ease;
+  }
+
+  .plasma-btn:hover .bolt {
+    transform: rotate(12deg) scale(1.15);
+  }
+
+  .plasma-text {
+    position: relative;
+    z-index: 2;
+  }
+
+  .plasma-spark {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1;
+    animation: sparkPop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes sparkPop {
+    0% {
+      transform: translate(-50%, -50%) translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0);
+      opacity: 0;
+    }
+  }
+
+  .plasma-btn.pulse .plasma-inner {
+    background:
+      radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.42), transparent 72%),
+      linear-gradient(180deg, #171a30 0%, #090a14 100%);
+  }
+
+  @keyframes orbitSpin {
+    from { --angle: 0deg; }
+    to { --angle: 360deg; }
+  }
+</style>
+</head>
+<body>
+  <button class="plasma-btn" id="plasmaBtn" type="button">
+    <span class="plasma-inner" id="plasmaInner">
+      <svg class="bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M13 2L4.5 13.5h6L9.5 22l9.5-11.5h-6L13 2z"/>
+      </svg>
+      <span class="plasma-text" id="plasmaText">Ignite Flux</span>
+    </span>
+  </button>
+
+  <script>
+    const btn = document.getElementById('plasmaBtn');
+    const inner = document.getElementById('plasmaInner');
+    const text = document.getElementById('plasmaText');
+    const palette = ['#22d3ee', '#a855f7', '#f472b6', '#ffffff'];
+    let chargeCount = 0;
+
+    btn.addEventListener('click', (e) => {
+      chargeCount++;
+      btn.classList.add('pulse');
+      setTimeout(() => btn.classList.remove('pulse'), 220);
+      text.textContent = `Flux Surge #${chargeCount}`;
+
+      const rect = inner.getBoundingClientRect();
+      const ox = e.clientX - rect.left;
+      const oy = e.clientY - rect.top;
+
+      for (let i = 0; i < 16; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'plasma-spark';
+        const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.4;
+        const dist = 28 + Math.random() * 54;
+        const size = 3 + Math.random() * 4;
+        const color = palette[i % palette.length];
+        spark.style.width = `${size}px`;
+        spark.style.height = `${size}px`;
+        spark.style.left = `${ox}px`;
+        spark.style.top = `${oy}px`;
+        spark.style.background = color;
+        spark.style.boxShadow = `0 0 8px ${color}`;
+        spark.style.setProperty('--dx', `${(Math.cos(angle) * dist).toFixed(1)}px`);
+        spark.style.setProperty('--dy', `${(Math.sin(angle) * dist).toFixed(1)}px`);
+        inner.appendChild(spark);
+        spark.addEventListener('animationend', () => spark.remove());
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Button 11 — Slide-to-Unlock Magnetic Rail</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    display: grid;
+    place-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .rail {
+    position: relative;
+    width: 304px;
+    height: 68px;
+    padding: 6px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #0d1016 0%, #171b24 100%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.8);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+  }
+
+  .rail-fill {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    bottom: 6px;
+    width: 56px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.25), rgba(16, 185, 129, 0.72));
+    pointer-events: none;
+  }
+
+  .rail-prompt {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 34px;
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: linear-gradient(
+      90deg,
+      rgba(148, 163, 184, 0.35) 0%,
+      rgba(248, 250, 252, 0.95) 50%,
+      rgba(148, 163, 184, 0.35) 100%
+    );
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 2.4s linear infinite;
+    pointer-events: none;
+  }
+
+  .rail.unlocked .rail-prompt {
+    padding-left: 0;
+    padding-right: 28px;
+    background: none;
+    color: #ecfdf5;
+    animation: none;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 120% 0; }
+    100% { background-position: -120% 0; }
+  }
+
+  .thumb {
+    position: relative;
+    z-index: 3;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #cbd5e1 42%, #475569 100%);
+    box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.85);
+    cursor: grab;
+    display: grid;
+    place-items: center;
+    color: #0f172a;
+    will-change: transform;
+  }
+
+  .thumb:active {
+    cursor: grabbing;
+  }
+
+  .rail.unlocked .thumb {
+    background: radial-gradient(circle at 35% 30%, #d1fae5 0%, #10b981 55%, #065f46 100%);
+    color: #ffffff;
+    border-color: rgba(167, 243, 208, 0.7);
+    box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.6);
+  }
+
+  .thumb svg {
+    width: 22px;
+    height: 22px;
+  }
+</style>
+</head>
+<body>
+  <div class="rail" id="rail" role="slider" aria-label="Slide to deploy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="rail-fill" id="fill"></div>
+    <div class="rail-prompt" id="prompt">Slide to Deploy</div>
+    <button class="thumb" id="thumb" type="button" aria-label="Drag handle">
+      <svg id="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 6l6 6-6 6"/>
+      </svg>
+    </button>
+  </div>
+
+  <script>
+    const rail = document.getElementById('rail');
+    const fill = document.getElementById('fill');
+    const prompt = document.getElementById('prompt');
+    const thumb = document.getElementById('thumb');
+    const icon = document.getElementById('icon');
+
+    const MAX_X = 304 - 12 - 56;
+    let dragging = false;
+    let unlocked = false;
+    let startPointerX = 0;
+    let startOffset = 0;
+    let currentX = 0;
+
+    function setPos(x, animate = false) {
+      currentX = Math.max(0, Math.min(MAX_X, x));
+      thumb.style.transition = animate ? 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      fill.style.transition = animate ? 'width 0.36s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      thumb.style.transform = `translate3d(${currentX.toFixed(1)}px, 0, 0)`;
+      fill.style.width = `${(56 + currentX).toFixed(1)}px`;
+
+      const ratio = currentX / MAX_X;
+      rail.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+      if (!unlocked) {
+        prompt.style.opacity = String(Math.max(0.15, 1 - ratio * 1.15));
+      }
+    }
+
+    function setUnlocked(state) {
+      unlocked = state;
+      rail.classList.toggle('unlocked', unlocked);
+      if (unlocked) {
+        setPos(MAX_X, true);
+        prompt.style.opacity = '1';
+        prompt.textContent = 'Deployed';
+        icon.innerHTML = '<path d="M5 13l4 4L19 7"/>';
+      } else {
+        setPos(0, true);
+        prompt.style.opacity = '1';
+        prompt.textContent = 'Slide to Deploy';
+        icon.innerHTML = '<path d="M9 6l6 6-6 6"/>';
+      }
+    }
+
+    thumb.addEventListener('pointerdown', (e) => {
+      if (unlocked) {
+        setUnlocked(false);
+        return;
+      }
+      dragging = true;
+      startPointerX = e.clientX;
+      startOffset = currentX;
+      thumb.setPointerCapture(e.pointerId);
+    });
+
+    thumb.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      setPos(startOffset + (e.clientX - startPointerX), false);
+    });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      if (currentX / MAX_X >= 0.82) {
+        setUnlocked(true);
+      } else {
+        setPos(0, true);
+      }
+    }
+
+    thumb.addEventListener('pointerup', endDrag);
+    thumb.addEventListener('pointercancel', endDrag);
+  </script>
+</body>
+</html>

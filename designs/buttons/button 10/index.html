@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Button 10 — Spatial Glass Caustic Pill</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    display: grid;
+    place-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  .glass-btn {
+    position: relative;
+    padding: 18px 38px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background:
+      radial-gradient(circle 115px at var(--mx, 50%) var(--my, 18%), rgba(255, 255, 255, 0.34), transparent 68%),
+      linear-gradient(125deg, rgba(56, 189, 248, 0.16) 0%, rgba(192, 132, 252, 0.14) 52%, rgba(251, 113, 133, 0.14) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.06) 100%);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+      inset 0 -2px 6px rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease;
+  }
+
+  .glass-btn:hover {
+    transform: translateY(-2px) scale(1.025);
+    border-color: rgba(255, 255, 255, 0.55);
+  }
+
+  .glass-btn:active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  .caustic-rim {
+    position: absolute;
+    inset: -1px;
+    border-radius: 999px;
+    padding: 1.5px;
+    background: radial-gradient(circle 80px at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.95), transparent 72%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0.9;
+  }
+
+  .lens-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+    transition: transform 0.3s ease;
+  }
+
+  .glass-btn:hover .lens-dot {
+    transform: scale(1.25);
+  }
+
+  .water-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.75);
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.25), transparent 65%);
+    transform: translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    animation: waterOut 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes waterOut {
+    to {
+      transform: translate(-50%, -50%) scale(3.4);
+      opacity: 0;
+    }
+  }
+</style>
+</head>
+<body>
+  <button class="glass-btn" id="glassBtn" type="button">
+    <span class="caustic-rim" aria-hidden="true"></span>
+    <span class="lens-dot"></span>
+    <span id="label">Enter Spatial View</span>
+  </button>
+
+  <script>
+    const btn = document.getElementById('glassBtn');
+    const label = document.getElementById('label');
+    let open = false;
+
+    btn.addEventListener('pointermove', (e) => {
+      const rect = btn.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      btn.style.setProperty('--mx', `${x.toFixed(1)}%`);
+      btn.style.setProperty('--my', `${y.toFixed(1)}%`);
+    });
+
+    btn.addEventListener('pointerleave', () => {
+      btn.style.setProperty('--mx', '50%');
+      btn.style.setProperty('--my', '15%');
+    });
+
+    btn.addEventListener('click', (e) => {
+      open = !open;
+      label.textContent = open ? 'Spatial Mode On' : 'Enter Spatial View';
+
+      const rect = btn.getBoundingClientRect();
+      const ring = document.createElement('span');
+      ring.className = 'water-ring';
+      const size = Math.max(rect.width, rect.height) * 0.9;
+      ring.style.width = `${size}px`;
+      ring.style.height = `${size}px`;
+      ring.style.left = `${e.clientX - rect.left}px`;
+      ring.style.top = `${e.clientY - rect.top}px`;
+      btn.appendChild(ring);
+      ring.addEventListener('animationend', () => ring.remove());
+    });
+  </script>
+</body>
+</html>

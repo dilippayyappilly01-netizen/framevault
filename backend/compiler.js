@@ -2,6 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { getComponentCliSlug } = require('./cliRegistry');
 
 function countControlsFromSet(cps) {
   if (!cps) return 50;
@@ -760,10 +761,15 @@ function loadCatalog(catalogFile) {
 
   // Lightweight catalog metadata for fast initial page load (~20 KB raw / ~3 KB brotli vs ~423 KB)
   const liteComponents = components.map(comp => {
+    const slug = getComponentCliSlug(comp);
+    const controlCount = countControlsFromSet(comp.controlParameterSet);
+    comp.slug = slug;
+    comp.controlCount = controlCount;
     const { htmlSource, htmlPath, controlParameterSet, ...safeMeta } = comp;
     return {
       ...safeMeta,
-      controlCount: countControlsFromSet(controlParameterSet),
+      slug,
+      controlCount,
       hasImageSlots: Boolean(controlParameterSet?.htmlProperties?.imageSlots?.length)
     };
   });

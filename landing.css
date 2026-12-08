@@ -865,3 +865,68 @@ html.dark .lp-btn-accent {
   align-items: center;
   gap: 6px;
 }
+
+.lp-stage-open-link {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--seg-accent);
+  text-decoration: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--seg-accent-soft);
+  border: 1px solid var(--seg-accent-border);
+  transition: opacity 0.14s ease;
+}
+
+.lp-stage-open-link:hover {
+  opacity: 0.85;
+}
+
+.lp-cat-strip {
+  margin: 24px 0 56px;
+  padding: 24px 26px;
+  border-radius: 18px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.lp-cat-strip-title {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.lp-cat-strip-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lp-cat-pill {
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.lp-cat-pill:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.lp-cat-pill-all {
+  background: var(--ink-pill-bg);
+  color: var(--ink-pill-fg);
+  border-color: transparent;
+}

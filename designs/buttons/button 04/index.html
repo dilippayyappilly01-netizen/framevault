@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Button 04 — Tactile Mechanical Keycap</title>
+<style>
+  :root {
+    --key-top: #eceae4;
+    --key-side: #b9b5aa;
+    --key-dark: #8e8a7f;
+    --accent: #ff5500;
+    --green: #10b981;
+    --ink: #222429;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    display: grid;
+    place-items: center;
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  .socket {
+    position: relative;
+    padding: 14px;
+    border-radius: 26px;
+    background: linear-gradient(180deg, #111216 0%, #1d1f26 100%);
+    box-shadow:
+      inset 0 6px 14px rgba(0, 0, 0, 0.85),
+      0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .keycap {
+    position: relative;
+    width: 210px;
+    height: 82px;
+    border: none;
+    border-radius: 18px;
+    background: linear-gradient(180deg, var(--key-side) 0%, var(--key-dark) 100%);
+    cursor: pointer;
+    padding: 0;
+    transform: translateY(0);
+    box-shadow:
+      0 14px 0 #706c62,
+      inset 0 -2px 3px rgba(0, 0, 0, 0.25);
+    transition:
+      transform 0.07s cubic-bezier(0.3, 0, 0.5, 1),
+      box-shadow 0.07s cubic-bezier(0.3, 0, 0.5, 1);
+  }
+
+  .keycap:hover {
+    filter: brightness(1.03);
+  }
+
+  .keycap.down,
+  .keycap:active {
+    transform: translateY(11px);
+    box-shadow:
+      0 3px 0 #706c62,
+      inset 0 -1px 2px rgba(0, 0, 0, 0.3);
+  }
+
+  .keycap-face {
+    position: absolute;
+    inset: 5px 7px 11px 7px;
+    border-radius: 13px;
+    background: radial-gradient(ellipse at 50% 0%, #ffffff 0%, var(--key-top) 52%, #ddd9cf 100%);
+    box-shadow:
+      inset 0 2px 2px rgba(255, 255, 255, 0.9),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    color: var(--ink);
+  }
+
+  .key-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .key-sub {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #7c786e;
+  }
+
+  .key-title {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+  }
+
+  .led-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .led {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.65),
+      0 0 8px rgba(255, 85, 0, 0.75);
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .keycap.engaged .led {
+    background: var(--green);
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 0.65),
+      0 0 10px rgba(16, 185, 129, 0.85);
+  }
+
+  .count {
+    font-size: 11px;
+    font-weight: 700;
+    color: #6b675e;
+    min-width: 24px;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+  <div class="socket">
+    <button class="keycap" id="keycap" type="button" aria-pressed="false">
+      <span class="keycap-face">
+        <span class="key-left">
+          <span class="key-sub">SW-04 · TACTILE</span>
+          <span class="key-title" id="keyTitle">EXECUTE</span>
+        </span>
+        <span class="led-wrap">
+          <span class="count" id="count">00</span>
+          <span class="led"></span>
+        </span>
+      </span>
+    </button>
+  </div>
+
+  <script>
+    const keycap = document.getElementById('keycap');
+    const keyTitle = document.getElementById('keyTitle');
+    const countEl = document.getElementById('count');
+
+    let audioCtx = null;
+    let presses = 0;
+    let engaged = false;
+
+    function playThock(isDown) {
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isDown ? 210 : 320, now);
+        osc.frequency.exponentialRampToValueAtTime(isDown ? 58 : 110, now + 0.045);
+
+        gain.gain.setValueAtTime(isDown ? 0.22 : 0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      } catch (_) {}
+    }
+
+    function triggerPress() {
+      presses++;
+      engaged = !engaged;
+      keycap.classList.toggle('engaged', engaged);
+      keycap.setAttribute('aria-pressed', String(engaged));
+      keyTitle.textContent = engaged ? 'ENGAGED' : 'EXECUTE';
+      countEl.textContent = String(presses).padStart(2, '0');
+    }
+
+    keycap.addEventListener('pointerdown', () => playThock(true));
+    keycap.addEventListener('pointerup', () => playThock(false));
+    keycap.addEventListener('click', triggerPress);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        keycap.classList.add('down');
+        playThock(true);
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        keycap.classList.remove('down');
+        playThock(false);
+        triggerPress();
+      }
+    });
+  </script>
+</body>
+</html>

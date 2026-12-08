@@ -113,6 +113,7 @@ function createCliTokenStore(maxEntries = 1000, ttlMs = 24 * 60 * 60_000) {
 function buildSlugIndex(catalog) {
   const bySlug = new Map();
   const list = Array.isArray(catalog?.components) ? catalog.components : [];
+  // First pass: register canonical slugs and exact component IDs
   for (const comp of list) {
     const slug = getComponentCliSlug(comp);
     if (!bySlug.has(slug)) {
@@ -120,6 +121,19 @@ function buildSlugIndex(catalog) {
     }
     if (comp.id && !bySlug.has(comp.id)) {
       bySlug.set(comp.id, comp);
+    }
+    if (comp.id) {
+      const lowerId = String(comp.id).toLowerCase();
+      if (!bySlug.has(lowerId)) bySlug.set(lowerId, comp);
+    }
+  }
+  // Second pass: register short name slugs (e.g. "orb-1") as non-colliding aliases
+  for (const comp of list) {
+    if (comp.name) {
+      const shortSlug = slugify(String(comp.name));
+      if (shortSlug && !bySlug.has(shortSlug)) {
+        bySlug.set(shortSlug, comp);
+      }
     }
   }
   return bySlug;

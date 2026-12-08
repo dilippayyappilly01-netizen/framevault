@@ -447,12 +447,14 @@ function renderAnalyticsDashboardHtml() {
 
       function render(data) {
         const t = data.totals || {};
+        const ppvToday = t.pagesPerVisitToday ? ' · ' + Number(t.pagesPerVisitToday).toFixed(2) + ' pages/visit' : '';
+        const ppvRange = t.pagesPerVisit ? ' · ' + Number(t.pagesPerVisit).toFixed(2) + ' pages/visit' : '';
         document.getElementById('kLive').textContent = t.liveNow ?? 0;
         document.getElementById('kTodayPv').textContent = t.pageviewsToday ?? 0;
-        document.getElementById('kTodayUv').textContent = (t.uniqueToday ?? 0) + ' unique visitors';
+        document.getElementById('kTodayUv').textContent = (t.uniqueToday ?? 0) + ' unique' + ppvToday;
         document.getElementById('kRangeLabel').textContent = 'Pageviews (' + data.rangeDays + 'd)';
         document.getElementById('kPv').textContent = t.pageviews ?? 0;
-        document.getElementById('kUv').textContent = (t.uniqueVisitors ?? 0) + ' unique visitors';
+        document.getElementById('kUv').textContent = (t.uniqueVisitors ?? 0) + ' unique' + ppvRange;
         document.getElementById('kComp').textContent = t.componentViews ?? 0;
         document.getElementById('kCanvas').textContent = (t.canvasOpens ?? 0) + ' canvas opens';
         document.getElementById('kCheckout').textContent = t.checkoutClicks ?? 0;

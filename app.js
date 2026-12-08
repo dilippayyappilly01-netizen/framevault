@@ -7,13 +7,93 @@
   let sections = window.ORIGINKIT_SECTIONS || [];
   let components = window.ORIGINKIT_COMPONENTS || [];
   let compMap = new Map(components.map(c => [c.id, c]));
+  let compSlugMap = new Map();
+
+  const CANONICAL_ORIGIN = 'https://framevault.cloud';
+  const DEFAULT_HOME_TITLE = 'FrameVault — The Web Component Library';
+  const DEFAULT_HERO_HEADING = 'The library meant for vibe-coders and developers';
+  const DEFAULT_HERO_SUBTITLE = 'For frontend developers and landing-page builders who want Awwwards-level visual polish without heavy 3D pipelines, Framevault is a curated library of configurable WebGL, Canvas, and DOM 3D effects that turns static landing pages into interactive experiences in seconds.';
+  const SECTION_ROUTE_ALIASES = {
+    carousel: 'carasols',
+    carousels: 'carasols',
+    carasol: 'carasols',
+    orb: 'orbs',
+    asset: 'assets',
+    cube: 'cubes',
+    background: 'backgrounds',
+    button: 'buttons'
+  };
+
+  function slugifyRoutePart(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'component';
+  }
+
+  function getComponentSlug(comp) {
+    if (!comp) return 'component';
+    if (comp.slug) return comp.slug;
+    const raw = comp.id
+      ? String(comp.id).replace(/__/g, '-')
+      : `${comp.section || 'ui'}-${comp.name || 'component'}`;
+    return slugifyRoutePart(raw);
+  }
+
+  function getComponentUrl(comp) {
+    return `/components/${encodeURIComponent(getComponentSlug(comp))}`;
+  }
+
+  function getCategoryUrl(sectionId) {
+    if (!sectionId || sectionId === 'all') return '/';
+    return `/category/${encodeURIComponent(sectionId)}`;
+  }
+
+  function rebuildComponentSlugIndex() {
+    compSlugMap = new Map();
+    for (const c of components) {
+      const slug = getComponentSlug(c);
+      if (!compSlugMap.has(slug)) compSlugMap.set(slug, c);
+      if (c.id && !compSlugMap.has(c.id)) compSlugMap.set(c.id, c);
+      if (c.id) {
+        const lowerId = String(c.id).toLowerCase();
+        if (!compSlugMap.has(lowerId)) compSlugMap.set(lowerId, c);
+      }
+    }
+    for (const c of components) {
+      if (c.name) {
+        const shortSlug = slugifyRoutePart(c.name);
+        if (shortSlug && !compSlugMap.has(shortSlug)) compSlugMap.set(shortSlug, c);
+      }
+    }
+  }
+  rebuildComponentSlugIndex();
+
+  function resolveClientSection(rawSec) {
+    if (!rawSec) return null;
+    let decoded = '';
+    try { decoded = decodeURIComponent(String(rawSec)).trim().toLowerCase(); } catch (_) { return null; }
+    const target = SECTION_ROUTE_ALIASES[decoded] || decoded;
+    return sections.find(s => String(s.id || '').toLowerCase() === target) || null;
+  }
+
+  function resolveClientComponent(rawSlug) {
+    if (!rawSlug) return null;
+    let decoded = '';
+    try { decoded = decodeURIComponent(String(rawSlug)).trim(); } catch (_) { return null; }
+    return compSlugMap.get(decoded) || compSlugMap.get(decoded.toLowerCase()) || null;
+  }
+
+  function isPlainLeftClick(e) {
+    return Boolean(e) && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  }
 
   // Lightweight First-Party Analytics (no cookies, no third-party scripts)
-  function trackAnalyticsEvent(type, target = '') {
+  function trackAnalyticsEvent(type, target = '', explicitPath = '') {
     try {
       const payload = JSON.stringify({
         type,
-        path: window.location.pathname || '/',
+        path: explicitPath || window.location.pathname || '/',
         target: target || '',
         referrer: document.referrer || ''
       });
@@ -31,10 +111,100 @@
       // Never impact UX
     }
   }
-  trackAnalyticsEvent('pageview');
+  let lastTrackedPathname = window.location.pathname || '/';
+  trackAnalyticsEvent('pageview', '', lastTrackedPathname);
+
+  function parseRouteFromPathname(pathname) {
+    const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
+    const compMatch = clean.match(/^\/components\/([^/]+)$/);
+    if (compMatch) {
+      const comp = resolveClientComponent(compMatch[1]);
+      if (comp) return { type: 'component', comp, section: comp.section };
+    }
+    const catMatch = clean.match(/^\/category\/([^/]+)$/);
+    if (catMatch) {
+      const sec = resolveClientSection(catMatch[1]);
+      if (sec) return { type: 'category', section: sec.id };
+    }
+    return { type: 'home', section: 'all' };
+  }
+
+  function buildCategoryPageTitle(secId) {
+    if (!secId || secId === 'all') return DEFAULT_HOME_TITLE;
+    const secObj = sections.find(s => s.id === secId);
+    const label = secObj
+      ? (String(secObj.name || '').charAt(0).toUpperCase() + String(secObj.name || '').slice(1).toLowerCase())
+      : secId;
+    const cnt = secObj ? secObj.count : components.filter(c => c.section === secId).length;
+    return `${label} — ${cnt} Interactive 3D, WebGL & Canvas Components | FrameVault`;
+  }
+
+  function buildComponentPageTitle(comp) {
+    if (!comp) return DEFAULT_HOME_TITLE;
+    const secLabel = String(comp.section || '').charAt(0).toUpperCase() + String(comp.section || '').slice(1).toLowerCase();
+    return `${comp.displayTitle || comp.name} — ${secLabel} (${comp.engine}) Component | FrameVault`;
+  }
+
+  function syncHeroAndSpotlightForRoute(routeType, secId, activeComp = null) {
+    const spotlightEl = document.getElementById('fvComponentSpotlight');
+    if (spotlightEl) {
+      const isInitialComp = activeComp && spotlightEl.querySelector(`[data-route-comp="${CSS.escape(activeComp.id)}"]`);
+      spotlightEl.style.display = (routeType === 'component' && isInitialComp) ? '' : 'none';
+    }
+    const heroH = document.getElementById('fvHeroHeading') || document.querySelector('.ok-hero-title');
+    const heroSub = document.getElementById('fvHeroSubtitle') || document.querySelector('.ok-hero-subtitle');
+    if (routeType === 'category' && secId && secId !== 'all') {
+      const secObj = sections.find(s => s.id === secId);
+      const label = secObj
+        ? (String(secObj.name || '').charAt(0).toUpperCase() + String(secObj.name || '').slice(1).toLowerCase())
+        : secId;
+      const cnt = secObj ? secObj.count : components.filter(c => c.section === secId).length;
+      if (heroH) heroH.textContent = `${label} Components for WebGL, 3D & Interactive UI`;
+      if (heroSub) heroSub.textContent = `Explore ${cnt} customizable ${label.toLowerCase()} components in FrameVault. Tune live WebGL shaders, Canvas physics & DOM 3D controls and export HTML, React TSX, Framer, or shadcn CLI.`;
+    } else if (routeType === 'home') {
+      if (heroH) heroH.textContent = DEFAULT_HERO_HEADING;
+      if (heroSub) heroSub.textContent = DEFAULT_HERO_SUBTITLE;
+    }
+  }
+
+  function commitRouteUrl(nextPath, stateObj, docTitle, historyMode = 'push') {
+    if (docTitle) document.title = docTitle;
+    const canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (canonicalLink) {
+      canonicalLink.setAttribute('href', `${CANONICAL_ORIGIN}${nextPath}`);
+    }
+    const currentPath = window.location.pathname || '/';
+    const searchSuffix = historyMode === 'replace' ? (window.location.search || '') : '';
+    if (historyMode === 'push' && currentPath !== nextPath) {
+      try {
+        window.history.pushState(stateObj || {}, docTitle || document.title, nextPath);
+      } catch (_) {}
+    } else if (historyMode === 'replace' && currentPath !== nextPath) {
+      try {
+        window.history.replaceState(stateObj || {}, docTitle || document.title, nextPath + searchSuffix);
+      } catch (_) {}
+    }
+    if (nextPath !== lastTrackedPathname) {
+      lastTrackedPathname = nextPath;
+      trackAnalyticsEvent('pageview', stateObj?.compId || stateObj?.section || '', nextPath);
+    }
+  }
+
+  const initialBootRoute = (() => {
+    const ssr = window.__FV_INITIAL_ROUTE__;
+    if (ssr && ssr.type === 'component' && ssr.compId && compMap.has(ssr.compId)) {
+      const comp = compMap.get(ssr.compId);
+      return { type: 'component', comp, section: comp.section };
+    }
+    if (ssr && ssr.type === 'category' && ssr.section) {
+      const sec = resolveClientSection(ssr.section);
+      if (sec) return { type: 'category', section: sec.id };
+    }
+    return parseRouteFromPathname(window.location.pathname);
+  })();
 
   // Active UI State
-  let activeSection = 'all';
+  let activeSection = initialBootRoute.section || 'all';
   let activeEngine = 'ALL';
   let showOnlyModified = false;
   let searchQuery = '';
@@ -115,6 +285,7 @@
   // All-Access Pricing / Paid Export State
   let accessState = {
     unlocked: false,
+    isOwner: false,
     licenseKey: null,
     price: '$4.99',
     currency: 'USD',
@@ -126,8 +297,13 @@
     authenticated: false,
     user: null,
     dailyUsage: null,
-    method: null
+    method: null,
+    framerSyncedIds: []
   };
+
+  function hasFramerCanvasUrl(compId) {
+    return Boolean(compId && Array.isArray(accessState.framerSyncedIds) && accessState.framerSyncedIds.includes(compId));
+  }
   let authModalMode = 'signin';
   let pendingPaidAction = null;
   let pendingPostAuthAction = null;
@@ -602,10 +778,12 @@
     const heroStatsEl = document.getElementById('heroStatsPills');
     if (heroStatsEl) {
       heroStatsEl.innerHTML = sections
-        .map(sec => `<button type="button" class="ok-stat-pill" data-quick-sec="${escapeHtml(sec.id)}" style="cursor:pointer;"><span class="ok-stat-num">${sec.count}</span><span class="ok-stat-label">${escapeHtml(formatSectionLabel(sec.name))}</span></button>`)
+        .map(sec => `<a href="${escapeHtml(getCategoryUrl(sec.id))}" class="ok-stat-pill ${activeSection === sec.id ? 'active' : ''}" data-quick-sec="${escapeHtml(sec.id)}" style="cursor:pointer;text-decoration:none;"><span class="ok-stat-num">${sec.count}</span><span class="ok-stat-label">${escapeHtml(formatSectionLabel(sec.name))}</span></a>`)
         .join('');
       heroStatsEl.querySelectorAll('[data-quick-sec]').forEach(pill => {
-        pill.addEventListener('click', () => {
+        pill.addEventListener('click', (e) => {
+          if (!isPlainLeftClick(e)) return;
+          e.preventDefault();
           navigateToGallerySection(pill.getAttribute('data-quick-sec') || 'all');
         });
       });
@@ -614,7 +792,7 @@
     const topQuickWrap = document.getElementById('topQuickSecWrap');
     if (topQuickWrap) {
       topQuickWrap.innerHTML = sections
-        .map(sec => `<button type="button" class="ok-top-link ${activeSection === sec.id ? 'active' : ''}" data-quick-sec="${escapeHtml(sec.id)}">${escapeHtml(formatSectionLabel(sec.name))}</button>`)
+        .map(sec => `<a href="${escapeHtml(getCategoryUrl(sec.id))}" class="ok-top-link ${activeSection === sec.id ? 'active' : ''}" data-quick-sec="${escapeHtml(sec.id)}" style="text-decoration:none;">${escapeHtml(formatSectionLabel(sec.name))}</a>`)
         .join('');
     }
   }
@@ -632,10 +810,10 @@
     sidebarDirectoryDirty = false;
     const totalCount = components.length;
     let sideHtml = `
-      <button class="ok-sidebar-item ${activeSection === 'all' ? 'active' : ''}" data-sec="all">
+      <a href="/" class="ok-sidebar-item ${activeSection === 'all' ? 'active' : ''}" data-sec="all" style="text-decoration:none;">
         <span>All Components</span>
         <span class="ok-nav-count">${totalCount}</span>
-      </button>
+      </a>
     `;
     const bySec = new Map();
     for (let i = 0; i < components.length; i++) {
@@ -652,16 +830,16 @@
       const secComps = bySec.get(sec.id) || [];
       sideHtml += `
         <div class="ok-sidebar-sec-wrap">
-          <button class="ok-sidebar-item ${isSecActive ? 'active' : ''}" data-sec="${sec.id}">
+          <a href="${escapeHtml(getCategoryUrl(sec.id))}" class="ok-sidebar-item ${isSecActive ? 'active' : ''}" data-sec="${escapeHtml(sec.id)}" style="text-decoration:none;">
             <span>${escapeHtml(formatSectionLabel(sec.name))}</span>
             <span class="ok-nav-count">${sec.count}</span>
-          </button>
+          </a>
           <div class="ok-sidebar-sublist">
             ${secComps.map(c => `
-              <button class="ok-sidebar-subitem ${customizedSet.has(c.id) ? 'modified' : ''}" data-comp-id="${c.id}">
+              <a href="${escapeHtml(getComponentUrl(c))}" class="ok-sidebar-subitem ${customizedSet.has(c.id) ? 'modified' : ''}" data-comp-id="${escapeHtml(c.id)}" style="text-decoration:none;">
                 <span>${escapeHtml(c.name)}</span>
-                <span>${c.engine.split(' ')[0]}</span>
-              </button>
+                <span>${escapeHtml(c.engine.split(' ')[0])}</span>
+              </a>
             `).join('')}
           </div>
         </div>
@@ -675,15 +853,15 @@
     const totalCount = components.length;
     if (navSectionsEl) {
       let pillsHtml = `
-        <button class="ok-nav-pill ${activeSection === 'all' ? 'active' : ''}" data-sec="all">
+        <a href="/" class="ok-nav-pill ${activeSection === 'all' ? 'active' : ''}" data-sec="all" style="text-decoration:none;">
           All <span class="ok-nav-count">${totalCount}</span>
-        </button>
+        </a>
       `;
       for (const sec of sections) {
         pillsHtml += `
-          <button class="ok-nav-pill ${activeSection === sec.id ? 'active' : ''}" data-sec="${sec.id}">
+          <a href="${escapeHtml(getCategoryUrl(sec.id))}" class="ok-nav-pill ${activeSection === sec.id ? 'active' : ''}" data-sec="${escapeHtml(sec.id)}" style="text-decoration:none;">
             ${escapeHtml(formatSectionLabel(sec.name))} <span class="ok-nav-count">${sec.count}</span>
-          </button>
+          </a>
         `;
       }
       navSectionsEl.innerHTML = pillsHtml;
@@ -747,7 +925,7 @@
 
           <div class="ok-card-viewport" style="background-color: ${state.colours.backgroundColor};">
             <div class="ok-card-stage-inner" style="transform: perspective(${ef.perspective}px) scale(${ef.scale}) rotateX(${ef.tiltX}deg) rotateY(${ef.tiltY}deg) rotateZ(${ef.rotateZ}deg);">
-              <iframe class="ok-card-iframe" data-comp-id="${comp.id}" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
+              <iframe class="ok-card-iframe" data-comp-id="${comp.id}" title="${(comp.displayTitle || comp.name || 'Interactive UI component').replace(/"/g, '&quot;')} preview" sandbox="allow-scripts allow-same-origin" loading="lazy"></iframe>
             </div>
             <div class="ok-card-tint-layer" style="background-color: ${col.tintColor}; opacity: ${(col.tintOpacity / 100).toFixed(2)};"></div>
           </div>
@@ -785,11 +963,11 @@
         <!-- Clean Minimalist Metadata Footer Below Preview -->
         <div class="ok-card-footer">
           <div class="ok-card-title-row">
-            <h3 class="ok-card-title">${escapeHtml(comp.displayTitle)}</h3>
+            <h3 class="ok-card-title"><a href="${escapeHtml(getComponentUrl(comp))}" class="ok-card-title-link btn-open-studio">${escapeHtml(comp.displayTitle)}</a></h3>
             <span class="ok-card-param-count">${totalParams} props</span>
           </div>
           <div class="ok-card-actions">
-            <button class="ok-btn-primary btn-open-studio">Customize</button>
+            <a href="${escapeHtml(getComponentUrl(comp))}" class="ok-btn-primary btn-open-studio" style="text-decoration:none;">Customize</a>
             <button class="ok-btn-secondary btn-add-to-canvas" title="Add this component to the Website Design Canvas">+ Canvas</button>
             <button class="ok-btn-secondary btn-toggle-tune" title="Quick inline sliders">Tune</button>
             ${comp.section === 'carasols'
@@ -853,10 +1031,10 @@
         wrapper.innerHTML = `
           <div class="ok-section-header">
             <div class="ok-section-title-wrap">
-              <h2 class="ok-section-title">${escapeHtml(formatSectionLabel(sec.name))}</h2>
+              <a href="${escapeHtml(getCategoryUrl(sec.id))}" class="ok-section-title-link" data-route-sec="${escapeHtml(sec.id)}"><h2 class="ok-section-title">${escapeHtml(formatSectionLabel(sec.name))}</h2></a>
               <span class="ok-section-folder-tag">designs/${escapeHtml(sec.id)}</span>
             </div>
-            <span class="ok-section-count">${comps.length} components</span>
+            <a href="${escapeHtml(getCategoryUrl(sec.id))}" class="ok-section-count ok-section-view-link" data-route-sec="${escapeHtml(sec.id)}">${comps.length} components &rarr;</a>
           </div>
           <div class="ok-grid cols-${gridCols}"></div>
         `;
@@ -1042,6 +1220,8 @@
         return;
       }
       if (e.target.closest('.btn-open-studio')) {
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
         openStudio(comp.id);
         return;
       }
@@ -1073,7 +1253,7 @@
         return;
       }
       if (e.target.closest('.btn-copy-framer')) {
-        copyComponentHtml(comp, 'framer');
+        handleCardFramerAction(comp, e);
         return;
       }
       if (e.target.closest('.btn-open-cli')) {
@@ -1182,19 +1362,32 @@
       mountPreviewIframe(iframeEl, comp, customizedSet.has(comp.id));
     };
 
+    const scheduleIdleMount = (fn) => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => fn(), { timeout: 220 });
+      } else {
+        setTimeout(fn, 40);
+      }
+    };
+
     cardObserver = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
         const ifr = entry.target;
         const compId = ifr.getAttribute('data-comp-id');
         if (entry.isIntersecting) {
           if (compId) visibleCardIds.add(compId);
-          mountInteractiveCard(ifr);
+          // Defer heavy WebGL/3D iframe mounts until idle so initial LCP stays fast
+          scheduleIdleMount(() => {
+            if (!compId || visibleCardIds.has(compId)) {
+              mountInteractiveCard(ifr);
+            }
+          });
         } else {
           if (compId) visibleCardIds.delete(compId);
           setIframePaused(ifr, true);
         }
       });
-    }, { rootMargin: '80px 0px', threshold: 0.01 });
+    }, { rootMargin: '60px 0px', threshold: 0.01 });
   }
 
   // ========================================================================
@@ -1233,14 +1426,82 @@
   // ========================================================================
   // PARAMETRIC STUDIO MODAL (Full Non-AI Speeds, Effects, Colours & HTML Props)
   // ========================================================================
-  async function openStudio(compId, initialTab = null) {
+  function getRelatedClientComponents(comp, limit = 6) {
+    if (!comp || components.length <= 1) return [];
+    const inSec = components.filter(c => c.section === comp.section);
+    const posInSec = Math.max(0, inSec.findIndex(c => c.id === comp.id));
+    const rotated = [];
+    for (let offset = 1; offset < inSec.length; offset++) {
+      rotated.push(inSec[(posInSec + offset) % inSec.length]);
+    }
+    const sameEngine = rotated.filter(c => c.engine === comp.engine);
+    const diffEngine = rotated.filter(c => c.engine !== comp.engine);
+    const picked = [];
+    const seen = new Set([comp.id]);
+    for (const cand of [...sameEngine, ...diffEngine]) {
+      if (picked.length >= limit) break;
+      if (!seen.has(cand.id)) {
+        seen.add(cand.id);
+        picked.push(cand);
+      }
+    }
+    if (picked.length < limit) {
+      const posAll = Math.max(0, components.findIndex(c => c.id === comp.id));
+      for (let offset = 1; offset < components.length && picked.length < limit; offset++) {
+        const cand = components[(posAll + offset) % components.length];
+        if (!seen.has(cand.id)) {
+          seen.add(cand.id);
+          picked.push(cand);
+        }
+      }
+    }
+    return picked;
+  }
+
+  function renderStudioRelatedBar(comp) {
+    const barEl = document.getElementById('studioRelatedBar');
+    if (!barEl || !comp) return;
+    const related = getRelatedClientComponents(comp, 6);
+    const secLabel = formatSectionLabel(comp.section);
+    const catUrl = getCategoryUrl(comp.section);
+    barEl.innerHTML = `
+      <div class="ok-studio-rel-head">
+        <span class="ok-studio-rel-title">Explore More in ${escapeHtml(secLabel)}</span>
+        <a href="${escapeHtml(catUrl)}" class="ok-studio-rel-all" data-route-sec="${escapeHtml(comp.section)}">All ${escapeHtml(secLabel)} &rarr;</a>
+      </div>
+      <div class="ok-studio-rel-chips">
+        ${related.map(rel => `
+          <a href="${escapeHtml(getComponentUrl(rel))}" class="ok-studio-rel-chip" data-studio-comp="${escapeHtml(rel.id)}" title="${escapeHtml(rel.displayTitle || rel.name)}">
+            <span class="ok-studio-rel-name">${escapeHtml(rel.name)}</span>
+            <span class="ok-studio-rel-engine">${escapeHtml(rel.engine.split(' ')[0])}</span>
+          </a>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  async function openStudio(compId, initialTab = null, options = {}) {
     const comp = compMap.get(compId);
     if (!comp) return;
-    trackAnalyticsEvent('component_view', compId);
+    const historyMode = options.historyMode || 'push';
+    const isNewOpen = studioCompId !== compId;
+    if (isNewOpen || options.forceTrack) {
+      trackAnalyticsEvent('component_view', compId, getComponentUrl(comp));
+    }
     studioCompId = compId;
     studioBackdrop.classList.add('open');
     document.body.style.overflow = 'hidden';
     pauseAllGalleryIframes(true);
+
+    syncHeroAndSpotlightForRoute('component', activeSection, comp);
+    if (historyMode !== 'none') {
+      commitRouteUrl(
+        getComponentUrl(comp),
+        { fvType: 'component', compId: comp.id, section: activeSection },
+        buildComponentPageTitle(comp),
+        historyMode
+      );
+    }
 
     if (studioControlsScroll && !comp.controlParameterSet) {
       studioControlsScroll.innerHTML = '<div style="padding:20px;color:var(--text-muted);font-size:13px;">Loading controls...</div>';
@@ -1257,7 +1518,8 @@
     mountStudioComponent(comp);
   }
 
-  function closeStudio() {
+  function closeStudio(options = {}) {
+    const historyMode = options.historyMode || 'push';
     studioBackdrop.classList.remove('open');
     document.body.style.overflow = '';
     if (studioIframe) {
@@ -1269,6 +1531,17 @@
     }
     studioCompId = null;
     pauseAllGalleryIframes(false);
+    if (historyMode !== 'none') {
+      const returnPath = getCategoryUrl(activeSection);
+      const returnType = activeSection && activeSection !== 'all' ? 'category' : 'home';
+      syncHeroAndSpotlightForRoute(returnType, activeSection, null);
+      commitRouteUrl(
+        returnPath,
+        { fvType: returnType, section: activeSection },
+        buildCategoryPageTitle(activeSection),
+        historyMode
+      );
+    }
     window.dispatchEvent(new Event('ok-studio-closed'));
   }
 
@@ -1291,8 +1564,16 @@
       b.classList.toggle('active', b.getAttribute('data-studio-tab') === studioTab);
     });
 
+    const idx = Math.max(0, components.findIndex(c => c.id === comp.id));
+    const prevComp = components[(idx - 1 + components.length) % components.length];
+    const nextComp = components[(idx + 1) % components.length];
+    const prevBtn = document.getElementById('studioPrevBtn');
+    const nextBtn = document.getElementById('studioNextBtn');
+    if (prevBtn && prevComp) prevBtn.setAttribute('href', getComponentUrl(prevComp));
+    if (nextBtn && nextComp) nextBtn.setAttribute('href', getComponentUrl(nextComp));
+
     studioCompTitle.innerHTML = `
-      <span class="ok-badge-folder">${escapeHtml(comp.section.toUpperCase())} / ${escapeHtml(comp.name.toUpperCase())}</span>
+      <a href="${escapeHtml(getCategoryUrl(comp.section))}" class="ok-badge-folder ok-studio-cat-link" data-route-sec="${escapeHtml(comp.section)}" title="Browse all ${escapeHtml(formatSectionLabel(comp.section))} components">${escapeHtml(comp.section.toUpperCase())} / ${escapeHtml(comp.name.toUpperCase())}</a>
       <span>${escapeHtml(comp.displayTitle)}</span>
       <span class="ok-badge-engine">${escapeHtml(comp.engine)}</span>
     `;
@@ -1303,6 +1584,7 @@
     mountPreviewIframe(studioIframe, comp, customizedSet.has(comp.id));
     updateStudioCodeView(comp, true);
     renderStudioControls(comp);
+    renderStudioRelatedBar(comp);
   }
 
   function renderStudioCliView(data) {
@@ -2245,13 +2527,14 @@
   }
 
   function closeTransientOverlaysForNav() {
-    if (studioCompId) closeStudio();
+    if (studioCompId) closeStudio({ historyMode: 'none' });
     document.getElementById('directoryBackdrop')?.classList.remove('open');
     document.getElementById('mcpBackdrop')?.classList.remove('open');
     document.getElementById('checkoutBackdrop')?.classList.remove('open');
     document.getElementById('authBackdrop')?.classList.remove('open');
     document.getElementById('aiPromptBackdrop')?.classList.remove('open');
     document.getElementById('figmaBackdrop')?.classList.remove('open');
+    document.getElementById('framerBackdrop')?.classList.remove('open');
   }
 
   function getStickyHeaderOffset(extraOffset = 18) {
@@ -2286,7 +2569,9 @@
     }
   }
 
-  function navigateToGallerySection(secId = 'all', activeBtn = null) {
+  function navigateToGallerySection(secId = 'all', activeBtn = null, options = {}) {
+    const historyMode = options.historyMode || 'push';
+    const shouldScroll = options.scroll !== false;
     closeTransientOverlaysForNav();
     suppressGalleryAutoLoadUntil = Date.now() + 900;
     activeSection = secId || 'all';
@@ -2307,6 +2592,16 @@
         });
       }
     }
+    const routeType = activeSection === 'all' ? 'home' : 'category';
+    syncHeroAndSpotlightForRoute(routeType, activeSection, null);
+    if (historyMode !== 'none') {
+      commitRouteUrl(
+        getCategoryUrl(activeSection),
+        { fvType: routeType, section: activeSection },
+        buildCategoryPageTitle(activeSection),
+        historyMode
+      );
+    }
     renderNavigation();
     renderGallery();
     const matchedTopBtn = activeBtn ||
@@ -2314,14 +2609,16 @@
         ? document.getElementById('btnHomeTop')
         : document.querySelector(`#topNavLinks .ok-top-link[data-quick-sec="${CSS.escape(activeSection)}"]`));
     if (matchedTopBtn) setActiveTopNavLink(matchedTopBtn);
-    requestAnimationFrame(() => {
-      const targetEl = (activeSection !== 'all' && document.getElementById(`section-${activeSection}`)) ||
-        mainSectionsContainer?.querySelector('.ok-section-block') ||
-        mainSectionsContainer;
-      if (targetEl) {
-        scrollToElementWithOffset(targetEl, 18, true);
-      }
-    });
+    if (shouldScroll) {
+      requestAnimationFrame(() => {
+        const targetEl = (activeSection !== 'all' && document.getElementById(`section-${activeSection}`)) ||
+          mainSectionsContainer?.querySelector('.ok-section-block') ||
+          mainSectionsContainer;
+        if (targetEl) {
+          scrollToElementWithOffset(targetEl, 18, true);
+        }
+      });
+    }
   }
 
   function navigateToPageSection(sectionId, navBtnId) {
@@ -2336,6 +2633,7 @@
   }
 
   function goHome(e) {
+    if (e && e.type === 'click' && !isPlainLeftClick(e)) return;
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     closeTransientOverlaysForNav();
     suppressGalleryAutoLoadUntil = Date.now() + 900;
@@ -2348,6 +2646,8 @@
       b.classList.toggle('active', b.getAttribute('data-engine-filter') === 'ALL');
     });
     document.getElementById('btnFilterModified')?.classList.remove('active');
+    syncHeroAndSpotlightForRoute('home', 'all', null);
+    commitRouteUrl('/', { fvType: 'home', section: 'all' }, DEFAULT_HOME_TITLE, 'push');
     renderNavigation();
     renderGallery();
     setActiveTopNavLink(document.getElementById('btnHomeTop'));
@@ -2369,6 +2669,8 @@
       navSectionsEl.addEventListener('click', (e) => {
         const btn = e.target.closest('.ok-nav-pill');
         if (!btn) return;
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
         navigateToGallerySection(btn.getAttribute('data-sec') || 'all');
       });
     }
@@ -2377,6 +2679,8 @@
       sidebarSectionsEl.addEventListener('click', (e) => {
         const subBtn = e.target.closest('.ok-sidebar-subitem');
         if (subBtn) {
+          if (!isPlainLeftClick(e)) return;
+          e.preventDefault();
           const cId = subBtn.getAttribute('data-comp-id');
           document.getElementById('directoryBackdrop')?.classList.remove('open');
           openStudio(cId);
@@ -2384,10 +2688,74 @@
         }
         const secBtn = e.target.closest('.ok-sidebar-item');
         if (secBtn) {
+          if (!isPlainLeftClick(e)) return;
+          e.preventDefault();
           navigateToGallerySection(secBtn.getAttribute('data-sec') || 'all');
         }
       });
     }
+
+    // Delegated route links across Studio Related Bar, SSR Spotlight/Directory, Section Headers & Site Footer
+    document.addEventListener('click', (e) => {
+      const studioRelEl = e.target.closest('[data-studio-comp]');
+      if (studioRelEl) {
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
+        const targetCompId = studioRelEl.getAttribute('data-studio-comp');
+        if (targetCompId) openStudio(targetCompId);
+        return;
+      }
+      const routeCompEl = e.target.closest('[data-route-comp]');
+      if (routeCompEl) {
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
+        const targetCompId = routeCompEl.getAttribute('data-route-comp');
+        if (targetCompId) openStudio(targetCompId);
+        return;
+      }
+      const routeSecEl = e.target.closest('[data-route-sec]');
+      if (routeSecEl) {
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
+        const targetSec = routeSecEl.getAttribute('data-route-sec') || 'all';
+        if (targetSec === 'all') {
+          goHome(e);
+        } else {
+          navigateToGallerySection(targetSec);
+        }
+      }
+    });
+
+    // Browser Back / Forward history navigation (popstate)
+    window.addEventListener('popstate', () => {
+      const route = parseRouteFromPathname(window.location.pathname);
+      const currentPath = window.location.pathname || '/';
+      if (route.type === 'component' && route.comp) {
+        if (activeSection !== route.comp.section) {
+          activeSection = route.comp.section;
+          renderNavigation();
+          renderGallery();
+        }
+        document.title = buildComponentPageTitle(route.comp);
+        const canonicalLink = document.querySelector('link[rel="canonical"]');
+        if (canonicalLink) canonicalLink.setAttribute('href', `${CANONICAL_ORIGIN}${currentPath}`);
+        if (currentPath !== lastTrackedPathname) {
+          lastTrackedPathname = currentPath;
+          trackAnalyticsEvent('pageview', route.comp.id, currentPath);
+        }
+        openStudio(route.comp.id, null, { historyMode: 'none' });
+      } else {
+        const nextSec = route.type === 'category' ? route.section : 'all';
+        document.title = buildCategoryPageTitle(nextSec);
+        const canonicalLink = document.querySelector('link[rel="canonical"]');
+        if (canonicalLink) canonicalLink.setAttribute('href', `${CANONICAL_ORIGIN}${currentPath}`);
+        if (currentPath !== lastTrackedPathname) {
+          lastTrackedPathname = currentPath;
+          trackAnalyticsEvent('pageview', nextSec, currentPath);
+        }
+        navigateToGallerySection(nextSec, null, { historyMode: 'none', scroll: false });
+      }
+    });
 
     // Search input (debounced for instant typing)
     if (searchInput) {
@@ -2413,6 +2781,7 @@
         e.preventDefault();
         searchInput?.focus();
       } else if (e.key === 'Escape') {
+        const framerEl = document.getElementById('framerBackdrop');
         const figmaEl = document.getElementById('figmaBackdrop');
         const aiPromptEl = document.getElementById('aiPromptBackdrop');
         const mcpEl = document.getElementById('mcpBackdrop');
@@ -2426,6 +2795,8 @@
           closeLicenseKeyModal();
         } else if (authEl?.classList.contains('open')) {
           closeAuthModal();
+        } else if (framerEl?.classList.contains('open')) {
+          closeFramerModal();
         } else if (figmaEl?.classList.contains('open')) {
           closeFigmaModal();
         } else if (aiPromptEl?.classList.contains('open')) {
@@ -2626,20 +2997,22 @@
     });
 
     // Studio Prev / Next Component Buttons
-    document.getElementById('studioPrevBtn')?.addEventListener('click', () => {
+    document.getElementById('studioPrevBtn')?.addEventListener('click', (e) => {
+      if (!isPlainLeftClick(e)) return;
+      e.preventDefault();
       if (!studioCompId) return;
       const idx = components.findIndex(c => c.id === studioCompId);
       const prevIdx = (idx - 1 + components.length) % components.length;
-      studioCompId = components[prevIdx].id;
-      mountStudioComponent(components[prevIdx]);
+      openStudio(components[prevIdx].id);
     });
 
-    document.getElementById('studioNextBtn')?.addEventListener('click', () => {
+    document.getElementById('studioNextBtn')?.addEventListener('click', (e) => {
+      if (!isPlainLeftClick(e)) return;
+      e.preventDefault();
       if (!studioCompId) return;
       const idx = components.findIndex(c => c.id === studioCompId);
       const nextIdx = (idx + 1) % components.length;
-      studioCompId = components[nextIdx].id;
-      mountStudioComponent(components[nextIdx]);
+      openStudio(components[nextIdx].id);
     });
 
     // Studio Reset Current Component
@@ -2653,11 +3026,11 @@
       showToast(`RESET ${comp.name.toUpperCase()} TO DEFAULTS`);
     });
 
-    // Studio Copy for Framer (gated behind All-Access license)
+    // Studio Copy & Paste onto Framer Modal (gated behind All-Access license or 3/day free)
     document.getElementById('studioFramerBtn')?.addEventListener('click', () => {
       const comp = compMap.get(studioCompId);
       if (!comp) return;
-      copyComponentHtml(comp, 'framer');
+      openFramerModal(comp);
     });
 
     // Studio Edit in Figma (gated behind All-Access license)
@@ -2693,7 +3066,7 @@
     });
 
     // Close Studio
-    document.getElementById('studioCloseBtn')?.addEventListener('click', closeStudio);
+    document.getElementById('studioCloseBtn')?.addEventListener('click', () => closeStudio());
     studioBackdrop?.addEventListener('click', (e) => {
       if (e.target === studioBackdrop) closeStudio();
     });
@@ -2888,10 +3261,12 @@
       showToast('HTML downloads locked on this device');
     });
 
-    // Topbar Quick Section Navigation Links (single delegated listener covers static + dynamic buttons)
+    // Topbar Quick Section Navigation Links (single delegated listener covers static + dynamic links)
     document.getElementById('topNavLinks')?.addEventListener('click', (e) => {
       const quickBtn = e.target.closest('.ok-top-link[data-quick-sec]');
       if (!quickBtn) return;
+      if (!isPlainLeftClick(e)) return;
+      e.preventDefault();
       navigateToGallerySection(quickBtn.getAttribute('data-quick-sec') || 'all', quickBtn);
     });
 
@@ -3018,7 +3393,12 @@
       if (!document.hidden) startHero();
     });
     window.addEventListener('ok-studio-closed', startHero);
-    startHero();
+    // Start decorative hero wave after first paint to preserve fast LCP
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => startHero(), { timeout: 200 });
+    } else {
+      setTimeout(startHero, 120);
+    }
   }
 
   // ========================================================================
@@ -3034,6 +3414,7 @@
         components = data.components;
         indexComponentSearchHay(components);
         compMap = new Map(components.map(c => [c.id, c]));
+        rebuildComponentSlugIndex();
         accessState.unlocked = Boolean(data.unlocked);
         renderNavigation();
         renderGallery();
@@ -3096,7 +3477,7 @@
       studioFramerBtn,
       'Framer',
       studioCanUse,
-      'Copy ready-to-paste Framer Code Component (.tsx) with addPropertyControls',
+      'Copy & paste onto Framer (Direct Canvas Paste, .framer.tsx with 14 controls, Embed HTML, or Canvas SVG)',
       studioLockHint
     );
 
@@ -3286,11 +3667,14 @@
       });
       document.querySelectorAll('.btn-copy-framer').forEach(btn => {
         const cid = btn.closest('.ok-card')?.dataset.id || null;
+        const directReady = hasFramerCanvasUrl(cid);
         setLockedButtonLabel(
           btn,
           'Framer',
           canUseComponent(cid),
-          'Copy Framer Code Component (.tsx)',
+          directReady
+            ? 'Copy for Framer Canvas (press Cmd+V / Ctrl+V on Framer canvas · Shift+click for all Framer options)'
+            : 'Copy & paste onto Framer (Canvas SVG, .framer.tsx with 14 controls, Embed HTML, or Framer Plugin)',
           cardLockTip
         );
       });
@@ -4107,6 +4491,8 @@
   let activeAiPromptCompId = null;
   let activeFigmaCompId = null;
   let activeFigmaBundle = null;
+  let activeFramerCompId = null;
+  let activeFramerBundle = null;
 
   function parseCssColorToHexOpacity(rawColor) {
     const s = String(rawColor || '').trim();
@@ -4657,6 +5043,205 @@
     }
   }
 
+  async function handleCardFramerAction(comp, event) {
+    const liveComp = (comp && compMap.get(comp.id)) || comp;
+    if (!liveComp) return;
+    if (!canUseComponent(liveComp.id)) {
+      promptAccessForComponent(liveComp.id, () => handleCardFramerAction(liveComp, null));
+      return;
+    }
+    const wantsModal = Boolean(event && event.shiftKey) || customizedSet.has(liveComp.id) || !hasFramerCanvasUrl(liveComp.id);
+    if (wantsModal) {
+      await openFramerModal(liveComp);
+      return;
+    }
+    const btnEl = event?.target?.closest?.('.btn-copy-framer') || null;
+    try {
+      const result = await fetchLicensedSource(liveComp, 'framer');
+      if (result.locked) {
+        if (!result.dailyLimitReached) {
+          accessState.unlocked = false;
+          syncAccessUI();
+        }
+        promptAccessForComponent(liveComp.id, () => handleCardFramerAction(liveComp, null));
+        return;
+      }
+      if (result.moduleUrl) {
+        await copyTextSafe(
+          result.moduleUrl,
+          `Copied ${liveComp.name} for Framer Canvas! Press Cmd+V / Ctrl+V directly onto your Framer canvas`,
+          btnEl
+        );
+        return;
+      }
+      await openFramerModal(liveComp);
+    } catch (_) {
+      await openFramerModal(liveComp);
+    }
+  }
+
+  function syncFramerModalDirectCard(bundle) {
+    const directCard = document.getElementById('framerDirectUrlCard');
+    const chipEl = document.getElementById('framerDirectStatusChip');
+    const descEl = document.getElementById('framerDirectStatusDesc');
+    const copyUrlBtn = document.getElementById('btnCopyFramerCanvasUrl');
+    const ownerBox = document.getElementById('framerOwnerBox');
+    const ownerInput = document.getElementById('framerOwnerModuleUrlInput');
+
+    const hasUrl = Boolean(bundle && bundle.moduleUrl);
+    const showOwner = Boolean(accessState.isOwner || (bundle && bundle.isOwner));
+
+    if (ownerBox) ownerBox.style.display = showOwner ? 'flex' : 'none';
+    if (ownerInput) ownerInput.value = bundle?.moduleUrl || '';
+
+    if (directCard) directCard.classList.toggle('is-primary', hasUrl);
+    if (chipEl) {
+      chipEl.textContent = hasUrl ? 'Ready · Cmd+V on Canvas' : 'Via Framer Plugin';
+      chipEl.className = hasUrl ? 'ok-framer-chip-ready' : 'ok-framer-chip-ctrl';
+    }
+    if (descEl) {
+      descEl.innerHTML = hasUrl
+        ? 'Copies the native <code>framer.com/m/...js</code> module link — press <strong>Cmd+V / Ctrl+V</strong> directly on any Framer canvas to drop the live 60fps component with 14 sidebar controls!'
+        : 'Open <strong>FrameVault for Framer</strong> (<code>framer-plugin/</code>) inside Framer to click <strong>Insert to Canvas</strong> in 1 click (or sync direct <code>Cmd+V</code> URLs for all 243 components), or copy <code>.framer.tsx</code> / Embed / Canvas SVG below right now.';
+    }
+    if (copyUrlBtn) {
+      copyUrlBtn.textContent = hasUrl ? 'Copy for Canvas' : 'Copy Plugin Command';
+      copyUrlBtn.className = hasUrl ? 'ok-cta-blue' : 'ok-btn-secondary';
+    }
+  }
+
+  async function refreshFramerModal() {
+    const comp = compMap.get(activeFramerCompId);
+    const stage = document.getElementById('framerPreviewStage');
+    if (!comp || !stage) return;
+
+    stage.innerHTML = '<span style="color:var(--text-muted);font-size:12.5px;">Preparing Framer component bundle...</span>';
+
+    try {
+      const res = await fetch('/api/framer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: comp.id,
+          preset: 'card',
+          controlParameterSet: comp.controlParameterSet
+        })
+      });
+      if (res.status === 402) {
+        const errData = await res.json().catch(() => ({}));
+        closeFramerModal();
+        if (errData.dailyUsage) applyDailyUsageFromResponse(errData.dailyUsage);
+        else {
+          accessState.unlocked = false;
+          syncAccessUI();
+        }
+        promptAccessForComponent(comp.id, () => openFramerModal(comp));
+        return;
+      }
+      if (!res.ok) {
+        stage.innerHTML = '<span style="color:#ef4444;font-size:12.5px;">Unable to prepare Framer bundle.</span>';
+        return;
+      }
+      const bundle = await res.json();
+      if (bundle.dailyUsage) applyDailyUsageFromResponse(bundle.dailyUsage);
+      if (bundle.isOwner) accessState.isOwner = true;
+
+      activeFramerBundle = bundle;
+      syncFramerModalDirectCard(bundle);
+
+      // Show immediate server SVG preview, then upgrade cleanly with live WebGL/DOM capture
+      if (bundle.svg) {
+        const initBlob = new Blob([bundle.svg], { type: 'image/svg+xml;charset=utf-8' });
+        const initUrl = URL.createObjectURL(initBlob);
+        const prevUrl = stage.dataset.blobUrl;
+        if (prevUrl) URL.revokeObjectURL(prevUrl);
+        stage.dataset.blobUrl = initUrl;
+        stage.innerHTML = `<img src="${initUrl}" alt="${escapeHtml(bundle.componentName)} Framer preview">`;
+      }
+
+      const liveSvg = await captureLiveComponentToFigmaSvg(comp, bundle, false);
+      if (activeFramerCompId !== comp.id) return;
+      if (liveSvg) {
+        bundle.svg = liveSvg;
+        activeFramerBundle = bundle;
+        const svgBlob = new Blob([liveSvg], { type: 'image/svg+xml;charset=utf-8' });
+        const blobUrl = URL.createObjectURL(svgBlob);
+        const prevUrl = stage.dataset.blobUrl;
+        if (prevUrl) URL.revokeObjectURL(prevUrl);
+        stage.dataset.blobUrl = blobUrl;
+        stage.innerHTML = `<img src="${blobUrl}" alt="${escapeHtml(bundle.componentName)} Framer preview">`;
+      }
+    } catch (_) {
+      stage.innerHTML = '<span style="color:#ef4444;font-size:12.5px;">Network error preparing Framer bundle.</span>';
+    }
+  }
+
+  async function openFramerModal(comp) {
+    const liveComp = (comp && compMap.get(comp.id)) || comp;
+    if (!liveComp) return;
+    if (!canUseComponent(liveComp.id)) {
+      promptAccessForComponent(liveComp.id, () => openFramerModal(liveComp));
+      return;
+    }
+    activeFramerCompId = liveComp.id;
+    activeFramerBundle = null;
+    await ensureComponentParams(liveComp);
+
+    const badgeEl = document.getElementById('framerCompBadge');
+    const titleEl = document.getElementById('framerModalTitle');
+    if (badgeEl) badgeEl.textContent = `Framer Canvas · ${liveComp.section.toUpperCase()} / ${liveComp.name.toUpperCase()}`;
+    if (titleEl) titleEl.textContent = `Copy & Paste to Framer — ${liveComp.displayTitle || liveComp.name}`;
+
+    syncFramerModalDirectCard({
+      moduleUrl: hasFramerCanvasUrl(liveComp.id) ? 'pending' : null,
+      isOwner: accessState.isOwner
+    });
+    document.getElementById('framerBackdrop')?.classList.add('open');
+    await refreshFramerModal();
+  }
+
+  function closeFramerModal() {
+    document.getElementById('framerBackdrop')?.classList.remove('open');
+  }
+
+  async function saveOwnerFramerModuleUrl() {
+    if (!activeFramerCompId) return;
+    const input = document.getElementById('framerOwnerModuleUrlInput');
+    const saveBtn = document.getElementById('btnSaveFramerModuleUrl');
+    const rawUrl = String(input?.value || '').trim();
+    if (rawUrl && !/^https:\/\/(?:www\.)?framer\.com\/m\/|^https:\/\/framerusercontent\.com\/modules\//i.test(rawUrl)) {
+      showToast('Enter a valid https://framer.com/m/...js URL (or leave empty to clear)');
+      return;
+    }
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const res = await fetch('/api/admin/framer-modules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: activeFramerCompId, moduleUrl: rawUrl })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Unable to save Framer Canvas URL');
+        return;
+      }
+      if (Array.isArray(data.framerSyncedIds)) {
+        accessState.framerSyncedIds = data.framerSyncedIds;
+      }
+      if (activeFramerBundle) {
+        activeFramerBundle.moduleUrl = rawUrl || null;
+        activeFramerBundle.hasModuleUrl = Boolean(rawUrl);
+        syncFramerModalDirectCard(activeFramerBundle);
+      }
+      syncAccessUI();
+      showToast(rawUrl ? 'Saved direct Cmd+V Framer Canvas URL!' : 'Cleared Framer Canvas URL');
+    } catch (_) {
+      showToast('Network error saving Framer Canvas URL');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
   function formatMcpComponentId(comp) {
     const secSlug = String(comp.section || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     const nameSlug = String(comp.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -5099,6 +5684,65 @@
     document.getElementById('btnDownloadFigmaSvg')?.addEventListener('click', () => exportFigmaFile('svg'));
     document.getElementById('btnDownloadFigmaTokens')?.addEventListener('click', () => exportFigmaFile('tokens'));
 
+    // Copy & Paste to Framer Modal bindings
+    document.getElementById('btnCloseFramerModal')?.addEventListener('click', closeFramerModal);
+    document.getElementById('framerBackdrop')?.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'framerBackdrop') closeFramerModal();
+    });
+    document.getElementById('btnCopyFramerCanvasUrl')?.addEventListener('click', (e) => {
+      if (activeFramerBundle?.moduleUrl && activeFramerBundle.moduleUrl !== 'pending') {
+        copyTextSafe(
+          activeFramerBundle.moduleUrl,
+          'Copied for Framer Canvas! Press Cmd+V / Ctrl+V directly onto your Framer canvas!',
+          e.currentTarget
+        );
+        return;
+      }
+      copyTextSafe(
+        'cd framer-plugin && npm install && npm run dev',
+        'Copied Framer Plugin command — open https://localhost:5173 in Framer Plugins → Development!',
+        e.currentTarget
+      );
+    });
+    document.getElementById('btnCopyFramerTsx')?.addEventListener('click', (e) => {
+      if (!activeFramerBundle?.tsx) {
+        showToast('Preparing Framer .tsx — try again in a moment');
+        return;
+      }
+      copyTextSafe(
+        activeFramerBundle.tsx,
+        `Copied ${activeFramerBundle.filename}! In Framer: Assets → Code → New File → Paste`,
+        e.currentTarget
+      );
+    });
+    document.getElementById('btnDownloadFramerTsx')?.addEventListener('click', () => {
+      const comp = compMap.get(activeFramerCompId);
+      if (comp) exportComponentHtml(comp, 'framer');
+    });
+    document.getElementById('btnCopyFramerEmbed')?.addEventListener('click', (e) => {
+      if (!activeFramerBundle?.embedHtml) {
+        showToast('Preparing Framer Embed HTML — try again in a moment');
+        return;
+      }
+      copyTextSafe(
+        activeFramerBundle.embedHtml,
+        'Copied Framer Embed HTML! In Framer: press I → Embed → HTML → Paste!',
+        e.currentTarget
+      );
+    });
+    document.getElementById('btnCopyFramerSvg')?.addEventListener('click', (e) => {
+      if (!activeFramerBundle?.svg) {
+        showToast('Capturing Framer Canvas SVG — try again in a moment');
+        return;
+      }
+      copyTextSafe(
+        activeFramerBundle.svg,
+        'Copied Canvas SVG — press Cmd+V / Ctrl+V directly onto any Framer canvas!',
+        e.currentTarget
+      );
+    });
+    document.getElementById('btnSaveFramerModuleUrl')?.addEventListener('click', saveOwnerFramerModuleUrl);
+
     await refreshMcpInfo();
   }
 
@@ -5121,6 +5765,25 @@
   initGlobalListeners();
   syncAccessUI();
   initHeroWaveCanvas();
+  if (initialBootRoute.type === 'component' && initialBootRoute.comp) {
+    openStudio(initialBootRoute.comp.id, null, { historyMode: 'replace' });
+  } else if (initialBootRoute.type === 'category') {
+    syncHeroAndSpotlightForRoute('category', initialBootRoute.section, null);
+    commitRouteUrl(
+      getCategoryUrl(initialBootRoute.section),
+      { fvType: 'category', section: initialBootRoute.section },
+      buildCategoryPageTitle(initialBootRoute.section),
+      'replace'
+    );
+    const matchedBtn = document.querySelector(`#topNavLinks .ok-top-link[data-quick-sec="${CSS.escape(initialBootRoute.section)}"]`);
+    if (matchedBtn) setActiveTopNavLink(matchedBtn);
+  } else if (window.location.hash) {
+    const hashId = window.location.hash.slice(1);
+    if (hashId === 'mcpSection' || hashId === 'pricingSection' || hashId === 'canvasSection') {
+      const navId = hashId === 'mcpSection' ? 'btnNavMcp' : hashId === 'pricingSection' ? 'btnNavPricing' : 'btnNavCanvas';
+      setTimeout(() => navigateToPageSection(hashId, navId), 80);
+    }
+  }
   fetchAccessStatus();
   initMcpIntegration();
 })();

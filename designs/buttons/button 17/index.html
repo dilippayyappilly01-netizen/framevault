@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Button 17 — Perforated Foil Ticket Tear</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    display: grid;
+    place-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  .ticket-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+    height: 74px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    perspective: 700px;
+  }
+
+  .ticket-btn:focus-visible {
+    outline: 2px solid #f59e0b;
+    outline-offset: 6px;
+    border-radius: 12px;
+  }
+
+  .ticket-body {
+    position: relative;
+    width: 196px;
+    padding: 0 20px 0 24px;
+    border-radius: 12px 0 0 12px;
+    background:
+      radial-gradient(circle 120px at var(--mx, 40%) var(--my, 30%), rgba(253, 230, 138, 0.25), transparent 70%),
+      linear-gradient(135deg, #1c1917 0%, #0f0e0d 60%, #292218 100%);
+    border: 1px solid rgba(251, 191, 36, 0.42);
+    border-right: none;
+    -webkit-mask-image: radial-gradient(circle 8px at 0 50%, transparent 96%, #000 100%);
+    mask-image: radial-gradient(circle 8px at 0 50%, transparent 96%, #000 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 3px;
+    overflow: hidden;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+  }
+
+  .ticket-kicker {
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: #fbbf24;
+  }
+
+  .ticket-btn.torn .ticket-kicker {
+    color: #34d399;
+  }
+
+  .ticket-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: linear-gradient(90deg, #fef3c7, #fbbf24, #fde68a);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .ticket-btn.torn .ticket-title {
+    background: linear-gradient(90deg, #ecfdf5, #6ee7b7);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .ticket-stub {
+    position: relative;
+    width: 84px;
+    border-radius: 0 12px 12px 0;
+    background: linear-gradient(155deg, #fbbf24 0%, #d97706 55%, #92400e 100%);
+    border: 1px solid rgba(254, 243, 199, 0.55);
+    border-left: 2px dashed rgba(15, 14, 13, 0.72);
+    -webkit-mask-image: radial-gradient(circle 8px at 100% 50%, transparent 96%, #000 100%);
+    mask-image: radial-gradient(circle 8px at 100% 50%, transparent 96%, #000 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: #1c1917;
+    transform-origin: 0% 100%;
+    transition:
+      transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.32s ease;
+  }
+
+  .ticket-btn:hover:not(.torn) .ticket-stub {
+    transform: rotateZ(7deg) rotateY(-16deg) translateX(2px);
+  }
+
+  .ticket-btn.torn .ticket-stub {
+    transform: translate(38px, 18px) rotateZ(26deg);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ticket-btn.torn .ticket-body {
+    border-right: 2px dashed rgba(52, 211, 153, 0.55);
+    border-color: rgba(52, 211, 153, 0.55);
+  }
+
+  .stub-label {
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    opacity: 0.78;
+  }
+
+  .stub-num {
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+  }
+
+  .foil-flake {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 1px;
+    pointer-events: none;
+    animation: flakeFly 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  @keyframes flakeFly {
+    from {
+      transform: translate(0, 0) rotate(0deg) scale(1);
+      opacity: 1;
+    }
+    to {
+      transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0);
+      opacity: 0;
+    }
+  }
+</style>
+</head>
+<body>
+  <button class="ticket-btn" id="btn" type="button">
+    <span class="ticket-body" id="body">
+      <span class="ticket-kicker" id="kicker">VIP PASS · PREMIERE</span>
+      <span class="ticket-title" id="title">Claim Access</span>
+    </span>
+    <span class="ticket-stub" id="stub">
+      <span class="stub-label">STUB</span>
+      <span class="stub-num" id="serial">#0482</span>
+    </span>
+  </button>
+
+  <script>
+    const btn = document.getElementById('btn');
+    const body = document.getElementById('body');
+    const kicker = document.getElementById('kicker');
+    const title = document.getElementById('title');
+    const serial = document.getElementById('serial');
+
+    let torn = false;
+    let ticketNo = 482;
+    let audioCtx = null;
+
+    function playRip() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const len = audioCtx.sampleRate * 0.09;
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+        }
+        const src = audioCtx.createBufferSource();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1800;
+        gain.gain.value = 0.16;
+        src.buffer = buf;
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start();
+      } catch (_) {}
+    }
+
+    btn.addEventListener('pointermove', (e) => {
+      const r = body.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 100;
+      const y = ((e.clientY - r.top) / r.height) * 100;
+      body.style.setProperty('--mx', `${x.toFixed(1)}%`);
+      body.style.setProperty('--my', `${y.toFixed(1)}%`);
+    });
+
+    btn.addEventListener('click', () => {
+      if (!torn) {
+        torn = true;
+        btn.classList.add('torn');
+        kicker.textContent = `ADMITTED · #0${ticketNo}`;
+        title.textContent = 'Pass Redeemed ✓';
+        playRip();
+
+        const cols = ['#fbbf24', '#fef08a', '#34d399', '#f59e0b'];
+        for (let i = 0; i < 14; i++) {
+          const fl = document.createElement('span');
+          fl.className = 'foil-flake';
+          const ang = -Math.PI * 0.6 + Math.random() * Math.PI * 1.2;
+          const dist = 28 + Math.random() * 52;
+          fl.style.left = '196px';
+          fl.style.top = `${14 + Math.random() * 46}px`;
+          fl.style.background = cols[i % cols.length];
+          fl.style.setProperty('--dx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+          fl.style.setProperty('--dy', `${(Math.sin(ang) * dist).toFixed(1)}px`);
+          fl.style.setProperty('--rot', `${Math.round(Math.random() * 260 - 130)}deg`);
+          btn.appendChild(fl);
+          fl.addEventListener('animationend', () => fl.remove());
+        }
+      } else {
+        torn = false;
+        ticketNo++;
+        serial.textContent = `#0${ticketNo}`;
+        btn.classList.remove('torn');
+        kicker.textContent = 'VIP PASS · PREMIERE';
+        title.textContent = 'Claim Access';
+      }
+    });
+  </script>
+</body>
+</html>

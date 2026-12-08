@@ -4,20 +4,86 @@
   <script>try{if(localStorage.getItem('fv_theme')==='light'){document.documentElement.classList.remove('dark');}}catch(e){}</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FrameVault — The Web Component Library</title>
+  <title>FrameVault Cloud — Modern UI Components &amp; MCP Registry for React &amp; Tailwind</title>
   <link rel="canonical" href="https://framevault.cloud/">
   <meta name="google-site-verification" content="s9E5KZMuqjCIHeSUUEAg2GDAeqsC_bNpGmIBcZO19RY">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="description" content="For frontend developers and landing-page builders who want Awwwards-level visual polish without heavy 3D pipelines, Framevault is a curated library of configurable WebGL, Canvas, and DOM 3D effects that turns static landing pages into interactive experiences in seconds.">
+  <meta name="description" content="FrameVault Cloud (FrameVault UI) is a modern UI component library and MCP registry for React, Next.js, and Tailwind CSS. Customize 240+ interactive WebGL 3D, Canvas, and DOM components and install via shadcn CLI or Cursor, Claude Code, and Windsurf MCP.">
+  <meta property="og:site_name" content="FrameVault Cloud">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FrameVault Cloud — Modern UI Components &amp; MCP Registry for React &amp; Tailwind">
+  <meta property="og:description" content="FrameVault Cloud is a modern UI component library and MCP registry for React, Next.js, and Tailwind CSS with 240+ customizable WebGL, Canvas, and DOM 3D blocks.">
+  <meta property="og:url" content="https://framevault.cloud/">
+  <meta property="og:image" content="https://framevault.cloud/og/home.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="FrameVault Cloud — Modern UI Components &amp; MCP Registry for React &amp; Tailwind">
+  <meta name="twitter:description" content="240+ customizable React, Tailwind CSS, WebGL 3D &amp; Canvas UI components with shadcn CLI and Remote MCP Server for Cursor, Claude Code &amp; Windsurf.">
+  <meta name="twitter:image" content="https://framevault.cloud/og/home.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://framevault.cloud/#website",
+        "name": "FrameVault Cloud",
+        "alternateName": ["FrameVault UI", "FrameVault Component Registry", "FrameVault"],
+        "url": "https://framevault.cloud/",
+        "description": "Modern UI component library and Model Context Protocol (MCP) registry for React, Next.js, Tailwind CSS, WebGL 3D, and Canvas interactive blocks.",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://framevault.cloud/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://framevault.cloud/#software",
+        "name": "FrameVault Cloud",
+        "alternateName": ["FrameVault UI", "FrameVault Cloud MCP Registry"],
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "UI Component Library & MCP Server",
+        "operatingSystem": "Web, macOS, Windows, Linux",
+        "url": "https://framevault.cloud/",
+        "image": "https://framevault.cloud/og/home.png",
+        "description": "Curated UI component registry and remote MCP server for React, Next.js, and Tailwind CSS developers building interactive WebGL 3D, Canvas, and DOM UI blocks inside Cursor, Claude Code, and Windsurf.",
+        "offers": {
+          "@type": "Offer",
+          "price": "4.99",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock",
+          "url": "https://framevault.cloud/#pricingSection"
+        },
+        "featureList": [
+          "240+ customizable React TSX and Tailwind CSS compatible UI & 3D components",
+          "Remote Streamable HTTP MCP Server for Cursor, Claude Code, Windsurf, and Antigravity",
+          "One-command shadcn CLI registry installation (pnpm, npm, yarn, bun)",
+          "Live Parametric Studio with 50+ real-time shader, motion, and color controls",
+          "Export to React TSX, standalone HTML, Framer, and Figma"
+        ],
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://framevault.cloud/#organization",
+          "name": "FrameVault Cloud",
+          "alternateName": "FrameVault UI",
+          "url": "https://framevault.cloud/",
+          "logo": "https://framevault.cloud/favicon.svg"
+        }
+      }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="styles.css?v=2">
-  <link rel="preload" href="components-data.js" as="script">
-  <link rel="preload" href="app.js" as="script">
+  <link rel="stylesheet" href="/styles.css?v=3">
+  <link rel="preload" href="/components-data.js" as="script">
+  <link rel="preload" href="/app.js" as="script">
 </head>
 <body>
 
@@ -25,7 +91,7 @@
   <header class="ok-topbar">
     <div class="ok-topbar-inner">
       <div class="ok-topbar-left">
-        <a href="#top" class="ok-brand" id="brandHomeBtn" title="FrameVault Home">
+        <a href="/" class="ok-brand" id="brandHomeBtn" title="FrameVault Cloud — UI Components &amp; MCP Registry">
           <svg class="ok-brand-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <rect x="2" y="2" width="5.5" height="5.5" rx="1.2"/>
             <rect x="9.25" y="2" width="5.5" height="5.5" rx="1.2"/>
@@ -34,24 +100,26 @@
             <rect x="2" y="16.5" width="5.5" height="5.5" rx="1.2"/>
             <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1.2"/>
           </svg>
-          <span class="ok-brand-title">FrameVault</span>
+          <span class="ok-brand-title">FrameVault Cloud</span>
           <span class="ok-brand-badge" data-total-count>300</span>
         </a>
 
         <nav class="ok-top-links" id="topNavLinks" aria-label="Primary Navigation">
-          <button class="ok-top-link active" id="btnHomeTop">Library</button>
+          <a href="/" class="ok-top-link active" id="btnHomeTop" style="text-decoration:none;">Library</a>
           <span id="topQuickSecWrap" style="display:contents;">
-            <button class="ok-top-link" data-quick-sec="orbs">Orbs</button>
-            <button class="ok-top-link" data-quick-sec="assets">Assets</button>
-            <button class="ok-top-link" data-quick-sec="carasols">Carasols</button>
-            <button class="ok-top-link" data-quick-sec="cubes">Cubes</button>
-            <button class="ok-top-link" data-quick-sec="backgrounds">Backgrounds</button>
+            <a href="/category/orbs" class="ok-top-link" data-quick-sec="orbs" style="text-decoration:none;">Orbs</a>
+            <a href="/category/assets" class="ok-top-link" data-quick-sec="assets" style="text-decoration:none;">Assets</a>
+            <a href="/category/carasols" class="ok-top-link" data-quick-sec="carasols" style="text-decoration:none;">Carasols</a>
+            <a href="/category/cubes" class="ok-top-link" data-quick-sec="cubes" style="text-decoration:none;">Cubes</a>
+            <a href="/category/backgrounds" class="ok-top-link" data-quick-sec="backgrounds" style="text-decoration:none;">Backgrounds</a>
+            <a href="/category/buttons" class="ok-top-link" data-quick-sec="buttons" style="text-decoration:none;">Buttons</a>
           </span>
           <button class="ok-top-link ok-top-link-has-sub" id="btnNavCanvas">
             <span class="ok-top-link-main">Canvas <span class="ok-nav-pill-badge" id="navCanvasCountBadge">0</span></span>
             <span class="ok-nav-beta-sub">Beta</span>
           </button>
-          <button class="ok-top-link" id="btnNavMcp">MCP</button>
+          <a class="ok-top-link" href="/mcp" id="btnNavMcp" style="text-decoration:none;">MCP Docs</a>
+          <a class="ok-top-link" href="/guides" style="text-decoration:none;">Guides</a>
           <button class="ok-top-link" id="btnNavPricing">Pricing</button>
           <a class="ok-top-link" href="/for" style="text-decoration:none;">Solutions</a>
           <a class="ok-top-link" href="/affiliate" style="text-decoration:none;">Affiliates</a>
@@ -116,19 +184,20 @@
     <div class="ok-container">
       <div class="ok-hero">
         <div class="ok-hero-text">
-          <div class="ok-hero-eyebrow">Community UI &amp; WebGL 3D Component Registry</div>
-          <h1 class="ok-hero-title">The library meant for vibe-coders and developers</h1>
+          <div class="ok-hero-eyebrow">FrameVault Cloud · UI Component &amp; MCP Registry for React &amp; Tailwind</div>
+          <h1 class="ok-hero-title">Modern UI Components &amp; MCP Registry for React, Tailwind &amp; AI Builders</h1>
           <p class="ok-hero-subtitle">
-            For frontend developers and landing-page builders who want Awwwards-level visual polish without heavy 3D pipelines, Framevault is a curated library of configurable WebGL, Canvas, and DOM 3D effects that turns static landing pages into interactive experiences in seconds.
+            For frontend developers and AI-native builders who want Awwwards-level visual polish without heavy 3D pipelines, FrameVault Cloud (FrameVault UI) is a curated library of configurable WebGL, Canvas, and DOM 3D components you can install via shadcn CLI or directly inside Cursor, Claude Code, and Windsurf via MCP.
           </p>
         </div>
 
         <div class="ok-hero-stats" id="heroStatsPills">
-          <div class="ok-stat-pill"><span class="ok-stat-num">5</span><span class="ok-stat-label">Orbs</span></div>
-          <div class="ok-stat-pill"><span class="ok-stat-num">21</span><span class="ok-stat-label">Assets</span></div>
-          <div class="ok-stat-pill"><span class="ok-stat-num">22</span><span class="ok-stat-label">Carasols</span></div>
-          <div class="ok-stat-pill"><span class="ok-stat-num">2</span><span class="ok-stat-label">Cubes</span></div>
-          <div class="ok-stat-pill"><span class="ok-stat-num">250</span><span class="ok-stat-label">Backgrounds</span></div>
+          <a href="/category/orbs" class="ok-stat-pill" data-quick-sec="orbs"><span class="ok-stat-num">8</span><span class="ok-stat-label">Orbs</span></a>
+          <a href="/category/assets" class="ok-stat-pill" data-quick-sec="assets"><span class="ok-stat-num">26</span><span class="ok-stat-label">Assets</span></a>
+          <a href="/category/carasols" class="ok-stat-pill" data-quick-sec="carasols"><span class="ok-stat-num">22</span><span class="ok-stat-label">Carasols</span></a>
+          <a href="/category/cubes" class="ok-stat-pill" data-quick-sec="cubes"><span class="ok-stat-num">2</span><span class="ok-stat-label">Cubes</span></a>
+          <a href="/category/backgrounds" class="ok-stat-pill" data-quick-sec="backgrounds"><span class="ok-stat-num">172</span><span class="ok-stat-label">Backgrounds</span></a>
+          <a href="/category/buttons" class="ok-stat-pill" data-quick-sec="buttons"><span class="ok-stat-num">13</span><span class="ok-stat-label">Buttons</span></a>
         </div>
       </div>
     </div>
@@ -481,16 +550,79 @@
     </section>
   </main>
 
+  <!-- SITE FOOTER WITH CATEGORY, FRAMEWORK HUB & MCP WORKFLOW CROSS-LINKS -->
+  <footer class="ok-site-footer" aria-label="Site Footer">
+    <div class="ok-container ok-site-footer-inner">
+      <div class="ok-footer-col ok-footer-brand-col">
+        <a href="/" class="ok-brand" data-route-sec="all" style="text-decoration:none;">
+          <svg class="ok-brand-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="2" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="9.25" y="2" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1.2" opacity="0.5"/>
+            <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="2" y="16.5" width="5.5" height="5.5" rx="1.2"/>
+            <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1.2"/>
+          </svg>
+          <span class="ok-brand-title">FrameVault Cloud</span>
+        </a>
+        <p class="ok-footer-tagline">FrameVault Cloud (FrameVault UI) — Modern UI Component Library &amp; MCP Registry for React, Tailwind CSS, WebGL 3D, Canvas, Framer, and AI coding workflows.</p>
+      </div>
+
+      <div class="ok-footer-col">
+        <div class="ok-footer-heading">Categories &amp; Hubs</div>
+        <nav class="ok-footer-nav" aria-label="Component Categories and Framework Hubs">
+          <a href="/components/react">React &amp; Next.js UI</a>
+          <a href="/components/tailwind">Tailwind CSS Components</a>
+          <a href="/components/hero-sections">Hero Sections &amp; Orbs</a>
+          <a href="/components/animated-backgrounds">Animated Backgrounds</a>
+          <a href="/components/interactive-buttons">Interactive Buttons</a>
+          <a href="/components/3d-carousels">3D Carousels</a>
+          <a href="/components/webgl">WebGL 3D Shaders</a>
+          <a href="/components/canvas">Canvas 2D Physics</a>
+        </nav>
+      </div>
+
+      <div class="ok-footer-col">
+        <div class="ok-footer-heading">MCP &amp; AI Guides</div>
+        <nav class="ok-footer-nav" aria-label="MCP Documentation and AI Guides">
+          <a href="/mcp">UI Component MCP Server</a>
+          <a href="/mcp/cursor">Cursor Tailwind Integration</a>
+          <a href="/mcp/claude-code">Claude Code UI Components</a>
+          <a href="/mcp/windsurf">Windsurf MCP Guide</a>
+          <a href="/guides">All Prompt &amp; Workflow Guides</a>
+          <a href="/guides/landing-page-cursor">Landing Pages in Cursor</a>
+          <a href="/guides/claude-code-ui-workflow">Claude Code UI Workflow</a>
+          <a href="/guides/windsurf-3d-hero-workflow">Windsurf 3D Hero Guide</a>
+        </nav>
+      </div>
+
+      <div class="ok-footer-col">
+        <div class="ok-footer-heading">Solutions &amp; Platform</div>
+        <nav class="ok-footer-nav" aria-label="Workflow Solutions and Platform">
+          <a href="/for">All Workflows</a>
+          <a href="/for/vibe-coders">For Vibe-Coders</a>
+          <a href="/for/developers">For React Developers</a>
+          <a href="/for/designers">For Framer &amp; Webflow</a>
+          <a href="/for/agencies">For Agencies</a>
+          <a href="/for/founders">For SaaS Founders</a>
+          <a href="/affiliate">Affiliate Program (40%)</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/sitemap.xml">XML Sitemap</a>
+        </nav>
+      </div>
+    </div>
+  </footer>
+
   <!-- SPLIT-SCREEN PARAMETRIC COMPONENT STUDIO MODAL -->
   <div class="ok-studio-backdrop" id="studioBackdrop" role="dialog" aria-modal="true">
     <div class="ok-studio-window">
       <!-- Studio Top Header -->
       <div class="ok-studio-header">
         <div class="ok-studio-nav">
-          <button class="ok-icon-btn" id="studioHomeBtn" title="Close Studio &amp; Go Home">Library</button>
-          <button class="ok-icon-btn" id="studioPrevBtn" title="Previous Component">&lsaquo; Prev</button>
+          <a href="/" class="ok-icon-btn" id="studioHomeBtn" title="Close Studio &amp; Go Home" style="text-decoration:none;">Library</a>
+          <a href="/" class="ok-icon-btn" id="studioPrevBtn" title="Previous Component" style="text-decoration:none;">&lsaquo; Prev</a>
           <div class="ok-studio-comp-title" id="studioCompTitle"></div>
-          <button class="ok-icon-btn" id="studioNextBtn" title="Next Component">Next &rsaquo;</button>
+          <a href="/" class="ok-icon-btn" id="studioNextBtn" title="Next Component" style="text-decoration:none;">Next &rsaquo;</a>
         </div>
 
         <div class="ok-studio-toolbar">
@@ -600,6 +732,7 @@
           </div>
 
           <div class="ok-ctrl-scroll" id="studioControlsScroll"></div>
+          <div class="ok-studio-related" id="studioRelatedBar" aria-label="Related Components"></div>
         </div>
       </div>
     </div>
@@ -797,6 +930,104 @@
     </div>
   </div>
 
+  <!-- COPY & PASTE TO FRAMER MODAL -->
+  <div class="ok-checkout-backdrop" id="framerBackdrop" role="dialog" aria-modal="true" aria-labelledby="framerModalTitle">
+    <div class="ok-checkout-modal ok-framer-modal">
+      <div class="ok-checkout-header">
+        <div>
+          <span class="ok-pill-pro" id="framerCompBadge">Framer Canvas · Ready</span>
+          <h3 class="ok-checkout-title" id="framerModalTitle">Copy &amp; Paste onto Framer</h3>
+        </div>
+        <button type="button" class="ok-icon-btn" id="btnCloseFramerModal">Close</button>
+      </div>
+
+      <p class="ok-mcp-modal-desc" id="framerModalSubtitle">
+        Paste live 60fps interactive components or editable canvas layers straight into your Framer project.
+      </p>
+
+      <div class="ok-figma-preview-stage" id="framerPreviewStage" style="max-height:210px;">
+        <span style="color:var(--text-muted);font-size:12.5px;">Preparing Framer component bundle...</span>
+      </div>
+
+      <div class="ok-framer-methods">
+        <!-- 1. Direct Live Canvas Paste via framer.com/m/ URL -->
+        <div class="ok-framer-method-card is-primary" id="framerDirectUrlCard">
+          <div class="ok-framer-method-info">
+            <div class="ok-framer-method-title">
+              <span>1. Direct Live Canvas Paste</span>
+              <span class="ok-framer-chip-ready" id="framerDirectStatusChip">Cmd+V / Ctrl+V on Canvas</span>
+            </div>
+            <div class="ok-framer-method-sub" id="framerDirectStatusDesc">
+              Copies the native Framer module link so pressing <strong>Cmd+V / Ctrl+V</strong> directly on your Framer canvas drops the live 60fps component with 14 sidebar controls.
+            </div>
+          </div>
+          <div class="ok-framer-method-btns">
+            <button type="button" class="ok-cta-blue" id="btnCopyFramerCanvasUrl">Copy for Canvas</button>
+          </div>
+        </div>
+
+        <!-- 2. Live Framer Code Component (.framer.tsx) with 14 Sidebar Controls -->
+        <div class="ok-framer-method-card">
+          <div class="ok-framer-method-info">
+            <div class="ok-framer-method-title">
+              <span>2. Live Code Component (<code>.framer.tsx</code>)</span>
+              <span class="ok-framer-chip-ctrl">14 Sidebar Controls</span>
+            </div>
+            <div class="ok-framer-method-sub">
+              Includes your Studio customizations + Play/Pause, Speed, Hue, Glow, Blend &amp; Radius controls. In Framer: <strong>Assets &rarr; Code &rarr; New File &rarr; Paste</strong>.
+            </div>
+          </div>
+          <div class="ok-framer-method-btns">
+            <button type="button" class="ok-cta-blue" id="btnCopyFramerTsx">Copy .tsx</button>
+            <button type="button" class="ok-btn-secondary" id="btnDownloadFramerTsx" title="Download .framer.tsx file">.tsx &darr;</button>
+          </div>
+        </div>
+
+        <!-- 3. Self-Contained Framer Embed HTML -->
+        <div class="ok-framer-method-card">
+          <div class="ok-framer-method-info">
+            <div class="ok-framer-method-title">
+              <span>3. Self-Contained Framer Embed</span>
+            </div>
+            <div class="ok-framer-method-sub">
+              Zero code files needed — in Framer press <strong>I &rarr; Embed &rarr; HTML</strong> and paste this self-contained live 60fps snippet.
+            </div>
+          </div>
+          <div class="ok-framer-method-btns">
+            <button type="button" class="ok-btn-secondary" id="btnCopyFramerEmbed">Copy Embed HTML</button>
+          </div>
+        </div>
+
+        <!-- 4. Editable Canvas Vector / Frame Layer (Ctrl+V directly onto Framer Canvas) -->
+        <div class="ok-framer-method-card">
+          <div class="ok-framer-method-info">
+            <div class="ok-framer-method-title">
+              <span>4. Static Canvas Frame (SVG)</span>
+              <span class="ok-framer-chip-ctrl">Instant Cmd+V on Canvas</span>
+            </div>
+            <div class="ok-framer-method-sub">
+              Copies a high-res editable SVG snapshot you can press <strong>Cmd+V / Ctrl+V</strong> directly onto any Framer canvas immediately for layout mockups.
+            </div>
+          </div>
+          <div class="ok-framer-method-btns">
+            <button type="button" class="ok-btn-secondary" id="btnCopyFramerSvg">Copy Canvas SVG</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Owner-only inline Framer Module URL setter -->
+      <div class="ok-framer-owner-box" id="framerOwnerBox" style="display:none;">
+        <div style="font-size:11.5px;font-weight:600;color:#93c5fd;">
+          Owner Config — Direct <code>framer.com/m/...js</code> Canvas Paste URL (or bulk-sync all 243 via <code>framer-plugin/</code>)
+        </div>
+        <div class="ok-framer-owner-row">
+          <input type="url" id="framerOwnerModuleUrlInput" class="ok-co-input" placeholder="https://framer.com/m/ComponentName-XXXX.js" style="flex:1;">
+          <button type="button" class="ok-cta-blue" id="btnSaveFramerModuleUrl">Save URL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- SIGN IN WITH EMAIL / GOOGLE MODAL -->
   <div class="ok-checkout-backdrop" id="authBackdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="ok-checkout-modal ok-auth-modal">
@@ -891,8 +1122,8 @@
   <!-- Toast Notification -->
   <div class="ok-toast" id="toastNotification"></div>
 
-  <script src="components-data.js" defer></script>
-  <script src="app.js" defer></script>
-  <script src="canvas.js" defer></script>
+  <script src="/components-data.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/canvas.js" defer></script>
 </body>
 </html>

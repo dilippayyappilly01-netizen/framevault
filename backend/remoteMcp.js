@@ -302,17 +302,37 @@ function handleMcpJsonRpc(rpc, { catalog }) {
       let code = comp.htmlSource || '';
       let outFilename = comp.htmlPath || `${mcpId}.html`;
       if (format === 'tsx' || format === 'framer') {
+        const convMeta = {
+          section: comp.section,
+          name: comp.name,
+          id: comp.id,
+          folderPath: comp.folderPath,
+          defaultBgColor: comp.defaultBgColor,
+          ...(format === 'framer' && context?.publicBaseUrl ? { publicBaseUrl: context.publicBaseUrl } : {})
+        };
         const reactOut = format === 'framer'
-          ? convertHtmlToFramerTsx(code, { section: comp.section, name: comp.name, id: comp.id })
-          : convertHtmlToReactTsx(code, { section: comp.section, name: comp.name, id: comp.id });
+          ? convertHtmlToFramerTsx(code, convMeta)
+          : convertHtmlToReactTsx(code, convMeta);
         code = reactOut.tsx;
         outFilename = reactOut.filename;
       }
       const fenceLang = format === 'html' ? 'html' : 'tsx';
+      const framerModUrl = format === 'framer' && typeof context?.getFramerModuleUrl === 'function'
+        ? context.getFramerModuleUrl(comp.id)
+        : null;
+      const framerPasteSection = framerModUrl
+        ? [
+            `## Direct Framer Canvas Copy-Paste URL`,
+            `Copy this URL and press \`Cmd+V\` / \`Ctrl+V\` directly on any Framer canvas:`,
+            `${framerModUrl}`,
+            ''
+          ]
+        : [];
 
       const text = [
         `# Component: ${comp.displayTitle} (\`${mcpId}\`)`,
         '',
+        ...framerPasteSection,
         `## Remix Prompt (${fw})`,
         `- Render ONLY the pure visual/animated component itself — do NOT invent or add extra headlines, captions, labels, or editorial text around it unless the user explicitly asks for text.`,
         `- Inspect the target project's CSS tokens / Tailwind config before adapting colors.`,

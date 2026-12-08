@@ -90,6 +90,7 @@ function request(server, pathAndQuery, options = {}) {
       resolve({
         status: res.statusCode,
         headers: resHeaders,
+        body: buf,
         text,
         json
       });
@@ -1888,6 +1889,170 @@ test('SEO sitemap.xml and robots.txt serve valid XML/text and canonical public U
 
     const homeRes = await request(srv.baseUrl, '/');
     assert.ok(homeRes.text.includes('name="google-site-verification" content="s9E5KZMuqjCIHeSUUEAg2GDAeqsC_bNpGmIBcZO19RY"'));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Dedicated /category/:section and /components/:slug SSR pages, canonical redirects, dynamic sitemap, and Pages/Visit analytics', async () => {
+  const srv = await startTestServer({ OWNER_LICENSE_KEY: 'owner-secret-key-for-analytics-test' });
+  try {
+    // 1. Category SSR route (/category/orbs) serves dedicated title, canonical, JSON-LD, initial route, and component links
+    const catRes = await request(srv.baseUrl, '/category/orbs');
+    assert.equal(catRes.status, 200);
+    assert.match(String(catRes.headers['content-type'] || ''), /text\/html/i);
+    assert.ok(catRes.text.includes('<link rel="canonical" href="https://framevault.cloud/category/orbs">'));
+    assert.ok(catRes.text.includes('window.__FV_INITIAL_ROUTE__={"type":"category","section":"orbs"}'));
+    assert.ok(catRes.text.includes('href="/components/orbs-orb-1"'));
+    assert.ok(catRes.text.includes('src="/app.js"'));
+    assert.equal(catRes.text.includes('htmlSource'), false);
+
+    // Category spelling alias (/category/carousels) redirects 301 to canonical /category/carasols
+    const aliasCatRes = await request(srv.baseUrl, '/category/carousels');
+    assert.equal(aliasCatRes.status, 301);
+    assert.equal(aliasCatRes.headers.location, '/category/carasols');
+
+    // Unknown category returns 404
+    const missingCatRes = await request(srv.baseUrl, '/category/unknown-collection');
+    assert.equal(missingCatRes.status, 404);
+
+    // 2. Component SSR route (/components/orbs-orb-1) serves dedicated title, single <h1>, canonical, related links, and zero raw source leak
+    const compRes = await request(srv.baseUrl, '/components/orbs-orb-1');
+    assert.equal(compRes.status, 200);
+    assert.ok(compRes.text.includes('<link rel="canonical" href="https://framevault.cloud/components/orbs-orb-1">'));
+    assert.ok(compRes.text.includes('"type":"component","compId":"orbs__orb-1","slug":"orbs-orb-1","section":"orbs"'));
+    assert.ok(compRes.text.includes('id="fvComponentSpotlight"'));
+    assert.ok(compRes.text.includes('"@type":"SoftwareSourceCode"'));
+    assert.ok(compRes.text.includes('href="/category/orbs"'));
+    assert.equal((compRes.text.match(/<h1[\s>]/gi) || []).length, 1, 'Expected single semantic <h1> on component detail page');
+    assert.equal(compRes.text.includes('gl_FragColor'), false, 'Component SSR page must not leak raw shader/HTML source');
+
+    // Short slug and raw ID aliases redirect 301 to canonical /components/orbs-orb-1
+    const shortSlugRes = await request(srv.baseUrl, '/components/orb-1');
+    assert.equal(shortSlugRes.status, 301);
+    assert.equal(shortSlugRes.headers.location, '/components/orbs-orb-1');
+
+    const rawIdSlugRes = await request(srv.baseUrl, '/components/orbs__orb-1');
+    assert.equal(rawIdSlugRes.status, 301);
+    assert.equal(rawIdSlugRes.headers.location, '/components/orbs-orb-1');
+
+    // Index paths /category and /components redirect cleanly to /
+    const catIndexRes = await request(srv.baseUrl, '/category');
+    assert.equal(catIndexRes.status, 302);
+    assert.equal(catIndexRes.headers.location, '/');
+    const compIndexRes = await request(srv.baseUrl, '/components');
+    assert.equal(compIndexRes.status, 302);
+    assert.equal(compIndexRes.headers.location, '/');
+
+    // Unknown component slug returns 404
+    const missingCompRes = await request(srv.baseUrl, '/components/nonexistent-widget-999');
+    assert.equal(missingCompRes.status, 404);
+
+    // 3. Dynamic sitemap.xml includes all /category/* and /components/* canonical URLs
+    const sitemapRes = await request(srv.baseUrl, '/sitemap.xml');
+    assert.equal(sitemapRes.status, 200);
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/category/orbs</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/category/backgrounds</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/components/orbs-orb-1</loc>'));
+
+    // 4. First-party analytics computes Pages/Visit & topPages across multi-route pushState / standalone visits
+    const browserHeaders = {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+    };
+    const visitedPaths = ['/', '/category/orbs', '/components/orbs-orb-1', '/components/orbs-orb-2', '/for/vibe-coders'];
+    for (const p of visitedPaths) {
+      const evRes = await request(srv.baseUrl, '/api/analytics/event', {
+        method: 'POST',
+        headers: browserHeaders,
+        body: JSON.stringify({ type: 'pageview', path: p })
+      });
+      assert.equal(evRes.status, 204);
+    }
+
+    const adminAnalytics = await request(srv.baseUrl, '/api/admin/analytics?days=7', {
+      headers: { 'x-owner-key': 'owner-secret-key-for-analytics-test' }
+    });
+    assert.equal(adminAnalytics.status, 200);
+    assert.equal(adminAnalytics.json.totals.uniqueVisitors, 1);
+    assert.equal(adminAnalytics.json.totals.pageviews, 5);
+    assert.equal(adminAnalytics.json.totals.pagesPerVisit, 5);
+    assert.equal(adminAnalytics.json.topPages.length, 5);
+  } finally {
+    await srv.close();
+  }
+});
+
+
+test('SEO brand disambiguation, framework hubs, MCP docs, workflow guides, dynamic PNG OG images, and sitemap', async () => {
+  const srv = await startTestServer();
+  try {
+    // 1. Homepage brand disambiguation title + SoftwareApplication/WebSite JSON-LD + OG PNG
+    const homeRes = await request(srv.baseUrl, '/');
+    assert.equal(homeRes.status, 200);
+    assert.ok(homeRes.text.includes('<title>FrameVault Cloud — Modern UI Components &amp; MCP Registry for React &amp; Tailwind</title>'));
+    assert.ok(homeRes.text.includes('"@type": "SoftwareApplication"'));
+    assert.ok(homeRes.text.includes('"applicationCategory": "DeveloperApplication"'));
+    assert.ok(homeRes.text.includes('"@type": "WebSite"'));
+    assert.ok(homeRes.text.includes('https://framevault.cloud/og/home.png'));
+
+    // 2. Component page unique SEO metadata, indexable install/deps/a11y block, no duplicate OG tags
+    const compRes = await request(srv.baseUrl, '/components/orbs-orb-1');
+    assert.equal(compRes.status, 200);
+    assert.ok(compRes.text.includes('Component for React &amp; Tailwind | FrameVault Cloud</title>'));
+    assert.ok(compRes.text.includes('npx shadcn@latest add https://framevault.cloud/r/orbs-orb-1.json'));
+    assert.ok(compRes.text.includes('prefers-reduced-motion'));
+    assert.ok(compRes.text.includes('https://framevault.cloud/og/components/orbs-orb-1.png'));
+    assert.equal((compRes.text.match(/property="og:title"/gi) || []).length, 1, 'Expected single og:title tag');
+    assert.equal((compRes.text.match(/application\/ld\+json/gi) || []).length, 1, 'Expected single JSON-LD script');
+
+    // 3. Framework & Category Hubs (/components/react, /components/tailwind, /components/hero-sections)
+    for (const hubPath of ['/components/react', '/components/tailwind', '/components/hero-sections', '/components/interactive-buttons']) {
+      const hubRes = await request(srv.baseUrl, hubPath);
+      assert.equal(hubRes.status, 200, `Expected 200 for ${hubPath}`);
+      assert.ok(hubRes.text.includes('FrameVault Cloud</title>'));
+      assert.ok(hubRes.text.includes('"@type":"CollectionPage"'));
+      assert.ok(hubRes.text.includes('/og/hub/'));
+    }
+
+    // 4. Dedicated MCP docs & AI prompt/workflow guides
+    for (const docPath of ['/mcp', '/mcp/cursor', '/mcp/claude-code', '/mcp/windsurf', '/guides', '/guides/landing-page-cursor', '/guides/claude-code-ui-workflow', '/guides/windsurf-3d-hero-workflow']) {
+      const docRes = await request(srv.baseUrl, docPath);
+      assert.equal(docRes.status, 200, `Expected 200 for ${docPath}`);
+      assert.ok(docRes.text.includes('FrameVault Cloud'));
+      assert.ok(docRes.text.includes('application/ld+json'));
+      assert.ok(docRes.text.includes('property="og:image"'));
+    }
+
+    // 5. Dynamic PNG Open Graph images return valid PNG bytes + ETag 304
+    for (const ogPath of ['/og/home.png', '/og/components/orbs-orb-1.png', '/og/hub/react.png', '/og/mcp/mcp-overview.png', '/og/guides/guide-cursor-landing.png']) {
+      const ogRes = await request(srv.baseUrl, ogPath);
+      assert.equal(ogRes.status, 200, `Expected 200 for ${ogPath}`);
+      assert.equal(ogRes.headers['content-type'], 'image/png');
+      assert.ok(ogRes.body.length > 5000, `Expected non-trivial PNG buffer for ${ogPath}`);
+      assert.equal(ogRes.body[0], 0x89);
+      assert.equal(ogRes.body[1], 0x50);
+      assert.equal(ogRes.body[2], 0x4e);
+      assert.equal(ogRes.body[3], 0x47);
+      assert.ok(ogRes.headers.etag);
+
+      const cachedRes = await request(srv.baseUrl, ogPath, {
+        headers: { 'If-None-Match': ogRes.headers.etag }
+      });
+      assert.equal(cachedRes.status, 304);
+    }
+
+    // 6. Dynamic sitemap.xml includes MCP docs, guides, framework hubs, categories, and components
+    const sitemapRes = await request(srv.baseUrl, '/sitemap.xml');
+    assert.equal(sitemapRes.status, 200);
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/mcp</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/mcp/cursor</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/guides</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/guides/landing-page-cursor</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/components/react</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/components/tailwind</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/components/hero-sections</loc>'));
+    assert.ok(sitemapRes.text.includes('<loc>https://framevault.cloud/components/orbs-orb-1</loc>'));
   } finally {
     await srv.close();
   }
