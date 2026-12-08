@@ -1,12 +1,14 @@
 import { defineConfig } from "vite"
 import react from "@vitejs/plugin-react"
-import basicSsl from "@vitejs/plugin-basic-ssl"
 import framer from "vite-plugin-framer"
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), basicSsl(), framer()],
+  plugins: [react(), framer()],
   server: {
+    host: true,
+    port: 5173,
+    strictPort: true,
     cors: true,
     headers: {
       "Access-Control-Allow-Origin": "*",
