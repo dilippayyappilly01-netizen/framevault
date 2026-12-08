@@ -1983,6 +1983,123 @@ test('Dedicated /category/:section and /components/:slug SSR pages, canonical re
   }
 });
 
+test('Framer canvas copy-paste bundle, module URL registry, and Framer Plugin API work end-to-end', async () => {
+  const ownerKey = 'owner-framer-secret-key-2026';
+  const srv = await startTestServer({
+    OWNER_LICENSE_KEY: ownerKey,
+    PUBLIC_URL: 'https://framevault.cloud'
+  });
+  try {
+    // 1. Unauthenticated /api/framer returns 402
+    const lockedRes = await request(srv.baseUrl, '/api/framer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'orbs__orb-1' })
+    });
+    assert.equal(lockedRes.status, 402);
+
+    // 2. Owner unlocks via /api/license/restore and receives isOwner: true
+    const restoreRes = await request(srv.baseUrl, '/api/license/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ licenseKey: ownerKey })
+    });
+    assert.equal(restoreRes.status, 200);
+    assert.equal(restoreRes.json.unlocked, true);
+    assert.equal(restoreRes.json.isOwner, true);
+    const ownerCookie = extractCookie(restoreRes.headers['set-cookie']);
+    assert.ok(ownerCookie);
+
+    // 3. POST /api/framer returns 14-control .framer.tsx, self-contained embedHtml, and SVG fallback
+    const bundleRes = await request(srv.baseUrl, '/api/framer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+      body: JSON.stringify({ id: 'orbs__orb-1' })
+    });
+    assert.equal(bundleRes.status, 200);
+    assert.equal(bundleRes.json.id, 'orbs__orb-1');
+    assert.equal(bundleRes.json.hasModuleUrl, false);
+    assert.equal(bundleRes.json.intrinsicWidth, 640);
+    assert.equal(bundleRes.json.intrinsicHeight, 640);
+    assert.ok(bundleRes.json.tsx.includes('ControlType.Boolean'));
+    assert.ok(bundleRes.json.tsx.includes('ControlType.Color'));
+    assert.ok(bundleRes.json.tsx.includes('winStore'));
+    assert.ok(bundleRes.json.embedHtml.startsWith('<iframe '));
+    assert.ok(bundleRes.json.svg.includes('<svg'));
+
+    // Carousel Framer TSX defaults imageBasePath to hosted HTTPS asset URL
+    const carouselRes = await request(srv.baseUrl, '/api/framer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+      body: JSON.stringify({ id: 'carasols__carasol-1' })
+    });
+    assert.equal(carouselRes.status, 200);
+    assert.ok(carouselRes.json.tsx.includes('https://framevault.cloud/designs/carasols/'));
+
+    // 4. Owner syncs Framer Canvas URL via Framer Plugin API (/api/framer-plugin/sync-modules)
+    const testModUrl = 'https://framer.com/m/Orb1-AbCd123.js@v1';
+    const syncRes = await request(srv.baseUrl, '/api/framer-plugin/sync-modules', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerKey}`
+      },
+      body: JSON.stringify({
+        modules: {
+          'orbs__orb-1': testModUrl,
+          'orbs__orb-2': 'https://evil.example/not-framer.js'
+        }
+      })
+    });
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncRes.json.savedCount, 1);
+    assert.equal(syncRes.json.totalSynced, 1);
+    assert.deepEqual(syncRes.json.invalidIds, ['orbs__orb-2']);
+
+    // 5. Public /api/access-status exposes synced IDs ONLY (never leaking raw module URLs unauthenticated)
+    const publicStatus = await request(srv.baseUrl, '/api/access-status');
+    assert.equal(publicStatus.status, 200);
+    assert.deepEqual(publicStatus.json.framerSyncedIds, ['orbs__orb-1']);
+    assert.ok(!JSON.stringify(publicStatus.json).includes('Orb1-AbCd123'));
+
+    // 6. Authenticated /api/framer & /api/source now return the synced framer.com/m/ canvas paste URL
+    const syncedBundleRes = await request(srv.baseUrl, '/api/framer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+      body: JSON.stringify({ id: 'orbs__orb-1' })
+    });
+    assert.equal(syncedBundleRes.status, 200);
+    assert.equal(syncedBundleRes.json.hasModuleUrl, true);
+    assert.equal(syncedBundleRes.json.moduleUrl, testModUrl);
+
+    const syncedSourceRes = await request(srv.baseUrl, '/api/source', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+      body: JSON.stringify({ id: 'orbs__orb-1', format: 'framer' })
+    });
+    assert.equal(syncedSourceRes.status, 200);
+    assert.equal(syncedSourceRes.json.moduleUrl, testModUrl);
+
+    // 7. Framer Plugin verify, catalog, preview, and code endpoints work with Bearer license key
+    const verifyRes = await request(srv.baseUrl, '/api/framer-plugin/verify', {
+      headers: { Authorization: `Bearer ${ownerKey}` }
+    });
+    assert.equal(verifyRes.status, 200);
+    assert.equal(verifyRes.json.unlocked, true);
+    assert.equal(verifyRes.json.isOwner, true);
+    assert.equal(verifyRes.json.syncedModulesCount, 1);
+
+    const codeRes = await request(srv.baseUrl, '/api/framer-plugin/code/orbs__orb-1', {
+      headers: { Authorization: `Bearer ${ownerKey}` }
+    });
+    assert.equal(codeRes.status, 200);
+    assert.equal(codeRes.json.moduleUrl, testModUrl);
+    assert.ok(codeRes.json.tsx.includes('addPropertyControls('));
+  } finally {
+    await srv.close();
+  }
+});
+
 
 test('SEO brand disambiguation, framework hubs, MCP docs, workflow guides, dynamic PNG OG images, and sitemap', async () => {
   const srv = await startTestServer();
