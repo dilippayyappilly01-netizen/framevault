@@ -264,18 +264,22 @@ function extractParts(html) {
   }
 
   const styles = [];
-  for (const m of src.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
-    styles.push(m[1].trim());
+  for (const m of src.matchAll(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi)) {
+    if (/\bid\s*=\s*['"]originkit-injected-styles['"]/i.test(m[1])) continue;
+    styles.push(m[2].trim());
   }
 
   const bodyMatch = src.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  const bodyContent = bodyMatch ? bodyMatch[1] : src;
+  const bodyContent = (bodyMatch ? bodyMatch[1] : src)
+    .replace(/<div\s+id=["']ok-(?:tint|vignette)-layer["'][^>]*><\/div>/gi, '');
 
   const scripts = [];
   for (const m of src.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    if (!/\bsrc\s*=/i.test(m[1])) {
-      scripts.push(m[2].trim());
-    }
+    if (/\bsrc\s*=/i.test(m[1])) continue;
+    // Never embed FrameVault's iframe preview bridge inside React/Framer components
+    // (its window.requestAnimationFrame hook would conflict with React/Framer's own runtime).
+    if (/\bid\s*=\s*['"]originkit-runtime-bridge['"]/i.test(m[1])) continue;
+    scripts.push(m[2].trim());
   }
 
   const hasLocalImages = /['"`]images\//.test(src);
@@ -706,10 +710,12 @@ ${fontEffectBlock}${imgBaseLine}
     const rafIds = new Set<number>();
     const cleanups: Array<() => void> = [];
     const resizeCallbacks = new Set<() => void>();
+    const nativeRaf = window.requestAnimationFrame.bind(window);
+    const nativeCaf = window.cancelAnimationFrame.bind(window);
 
     const scopedRaf = (cb: FrameRequestCallback): number => {
       if (disposed) return 0;
-      const id = window.requestAnimationFrame((ts: number) => {
+      const id = nativeRaf((ts: number) => {
         rafIds.delete(id);
         if (!disposed) cb(ts);
       });
@@ -719,7 +725,7 @@ ${fontEffectBlock}${imgBaseLine}
 
     const scopedCaf = (id: number): void => {
       rafIds.delete(id);
-      window.cancelAnimationFrame(id);
+      nativeCaf(id);
     };
 
     const scopedDoc = new Proxy(document, {
@@ -746,7 +752,9 @@ ${fontEffectBlock}${imgBaseLine}
       }
     }) as Document;
 
-    const winStore: Record<string | symbol, any> = {};
+    const winStore: Record<string | symbol, any> = {
+      __OK_TICK__: () => 1
+    };
 
     const scopedWin = new Proxy(window, {
       get(target, prop) {
@@ -772,7 +780,10 @@ ${fontEffectBlock}${imgBaseLine}
         return typeof val === 'function' ? val.bind(target) : val;
       },
       set(target, prop, value) {
-        if (typeof prop === 'string' && (prop.startsWith('__OK_') || prop.startsWith('__ok'))) {
+        if (
+          typeof prop === 'string' &&
+          (prop.startsWith('__OK_') || prop.startsWith('__ok') || prop === 'requestAnimationFrame' || prop === 'cancelAnimationFrame')
+        ) {
           winStore[prop] = value;
           return true;
         }
@@ -1043,7 +1054,7 @@ function convertHtmlToFramerTsx(html, meta = {}) {
   const origRafBlock = [
     `    const scopedRaf = (cb: FrameRequestCallback): number => {`,
     `      if (disposed) return 0;`,
-    `      const id = window.requestAnimationFrame((ts: number) => {`,
+    `      const id = nativeRaf((ts: number) => {`,
     `        rafIds.delete(id);`,
     `        if (!disposed) cb(ts);`,
     `      });`,
@@ -1058,7 +1069,7 @@ function convertHtmlToFramerTsx(html, meta = {}) {
     ``,
     `    const scopedRaf = (cb: FrameRequestCallback): number => {`,
     `      if (disposed) return 0;`,
-    `      const id = window.requestAnimationFrame((ts: number) => {`,
+    `      const id = nativeRaf((ts: number) => {`,
     `        rafIds.delete(id);`,
     `        if (disposed) return;`,
     `        const m = motionRef.current;`,
