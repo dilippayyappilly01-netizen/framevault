@@ -8,6 +8,7 @@ COPY designs ./designs
 COPY .agent ./.agent
 COPY .claude ./.claude
 COPY mcp-server/dist ./mcp-server/dist
+COPY framer-plugin/dist ./framer-plugin/dist
 
 # Copy frequently updated server, SEO, and frontend files last for fast rebuilds
 COPY backend ./backend

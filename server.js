@@ -76,6 +76,7 @@ const MIME_TYPES = {
   '.tsx': 'text/plain; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
@@ -2862,6 +2863,51 @@ ${nodesHtml}
       }
 
       return sendJson(req, res, config, 404, { error: 'Unknown Framer plugin endpoint' }, framerCorsHeaders);
+    }
+
+    // Hosted FrameVault Framer Plugin bundle (/framer-plugin/* — trusted HTTPS URL for Framer dev/plugin loader)
+    if (safeUrl === '/framer-plugin' || safeUrl.startsWith('/framer-plugin/')) {
+      if (safeUrl === '/framer-plugin') {
+        res.writeHead(302, { Location: '/framer-plugin/' });
+        return res.end();
+      }
+      const pluginCorsHeaders = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Private-Network': 'true',
+        'Content-Security-Policy': "frame-ancestors 'self' https://framer.com https://*.framer.com https://*.framercanvas.com",
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-cache'
+      };
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, pluginCorsHeaders);
+        return res.end();
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, pluginCorsHeaders);
+        return res.end('Method not allowed');
+      }
+      const pluginDistDir = path.resolve(rootDir, 'framer-plugin', 'dist');
+      const relAsset = safeUrl.slice('/framer-plugin/'.length) || 'index.html';
+      const targetPath = path.resolve(pluginDistDir, relAsset);
+      if (
+        (targetPath !== pluginDistDir && !targetPath.startsWith(pluginDistDir + path.sep)) ||
+        !fs.existsSync(targetPath) ||
+        !fs.statSync(targetPath).isFile()
+      ) {
+        res.writeHead(404, pluginCorsHeaders);
+        return res.end('Not found');
+      }
+      const ext = path.extname(targetPath).toLowerCase();
+      const ctype = MIME_TYPES[ext] || 'application/octet-stream';
+      const buf = fs.readFileSync(targetPath);
+      res.writeHead(200, {
+        ...pluginCorsHeaders,
+        'Content-Type': ctype,
+        'Content-Length': buf.length
+      });
+      return res.end(req.method === 'HEAD' ? undefined : buf);
     }
 
     // Owner-only Framer Canvas Module URL Registry Admin Endpoint (GET / POST /api/admin/framer-modules)
