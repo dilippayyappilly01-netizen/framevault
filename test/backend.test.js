@@ -2107,7 +2107,7 @@ test('SEO brand disambiguation, framework hubs, MCP docs, workflow guides, dynam
     // 1. Homepage brand disambiguation title + SoftwareApplication/WebSite JSON-LD + OG PNG
     const homeRes = await request(srv.baseUrl, '/');
     assert.equal(homeRes.status, 200);
-    assert.ok(homeRes.text.includes('<title>FrameVault Cloud — Modern UI Components &amp; MCP Registry for React &amp; Tailwind</title>'));
+    assert.ok(homeRes.text.includes('<title>FrameVault — Modern UI Components &amp; MCP Registry for React &amp; Tailwind</title>'));
     assert.ok(homeRes.text.includes('"@type": "SoftwareApplication"'));
     assert.ok(homeRes.text.includes('"applicationCategory": "DeveloperApplication"'));
     assert.ok(homeRes.text.includes('"@type": "WebSite"'));
@@ -2116,7 +2116,7 @@ test('SEO brand disambiguation, framework hubs, MCP docs, workflow guides, dynam
     // 2. Component page unique SEO metadata, indexable install/deps/a11y block, no duplicate OG tags
     const compRes = await request(srv.baseUrl, '/components/orbs-orb-1');
     assert.equal(compRes.status, 200);
-    assert.ok(compRes.text.includes('Component for React &amp; Tailwind | FrameVault Cloud</title>'));
+    assert.ok(compRes.text.includes('Component for React &amp; Tailwind | FrameVault</title>'));
     assert.ok(compRes.text.includes('npx shadcn@latest add https://framevault.cloud/r/orbs-orb-1.json'));
     assert.ok(compRes.text.includes('prefers-reduced-motion'));
     assert.ok(compRes.text.includes('https://framevault.cloud/og/components/orbs-orb-1.png'));
@@ -2127,7 +2127,7 @@ test('SEO brand disambiguation, framework hubs, MCP docs, workflow guides, dynam
     for (const hubPath of ['/components/react', '/components/tailwind', '/components/hero-sections', '/components/interactive-buttons']) {
       const hubRes = await request(srv.baseUrl, hubPath);
       assert.equal(hubRes.status, 200, `Expected 200 for ${hubPath}`);
-      assert.ok(hubRes.text.includes('FrameVault Cloud</title>'));
+      assert.ok(hubRes.text.includes('FrameVault</title>'));
       assert.ok(hubRes.text.includes('"@type":"CollectionPage"'));
       assert.ok(hubRes.text.includes('/og/hub/'));
     }
@@ -2136,7 +2136,7 @@ test('SEO brand disambiguation, framework hubs, MCP docs, workflow guides, dynam
     for (const docPath of ['/mcp', '/mcp/cursor', '/mcp/claude-code', '/mcp/windsurf', '/guides', '/guides/landing-page-cursor', '/guides/claude-code-ui-workflow', '/guides/windsurf-3d-hero-workflow']) {
       const docRes = await request(srv.baseUrl, docPath);
       assert.equal(docRes.status, 200, `Expected 200 for ${docPath}`);
-      assert.ok(docRes.text.includes('FrameVault Cloud'));
+      assert.ok(docRes.text.includes('FrameVault'));
       assert.ok(docRes.text.includes('application/ld+json'));
       assert.ok(docRes.text.includes('property="og:image"'));
     }

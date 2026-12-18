@@ -3443,7 +3443,7 @@ ${nodesHtml}
           let ogOpts = null;
           if (trimmedUrl === '/og/home.png') {
             ogOpts = {
-              eyebrow: 'FRAMEVAULT CLOUD',
+              eyebrow: 'FRAMEVAULT',
               badge: `${catalog.components.length}+ REACT & TAILWIND UI BLOCKS`,
               title: 'Modern UI Components & MCP Registry for React & Tailwind',
               subtitle: 'WebGL 3D, Canvas Physics & DOM Components with shadcn CLI & Remote MCP Server.',
@@ -3463,7 +3463,7 @@ ${nodesHtml}
               if (resolved) {
                 const c = resolved.comp;
                 ogOpts = {
-                  eyebrow: 'FRAMEVAULT CLOUD · UI COMPONENT',
+                  eyebrow: 'FRAMEVAULT · UI COMPONENT',
                   badge: `${c.engine} | ${c.section.toUpperCase()}`,
                   title: c.displayTitle || c.rawTitle || c.name,
                   subtitle: `Interactive ${c.engine} component for React, Next.js & Tailwind CSS (${c.controlCount || 50}+ live controls).`,
@@ -3476,7 +3476,7 @@ ${nodesHtml}
               const sec = resolveCategorySection(catOg[1], catalog);
               if (sec) {
                 ogOpts = {
-                  eyebrow: 'FRAMEVAULT CLOUD · CATEGORY',
+                  eyebrow: 'FRAMEVAULT · CATEGORY',
                   badge: `${sec.count} INTERACTIVE COMPONENTS`,
                   title: `${sec.name} Components for React & Tailwind`,
                   subtitle: `Customizable ${sec.name.toLowerCase()} built with WebGL 3D, Canvas & DOM for Next.js, Tailwind & MCP.`,
@@ -3489,7 +3489,7 @@ ${nodesHtml}
               const hub = resolveHubBySlug(hubOg[1]);
               if (hub) {
                 ogOpts = {
-                  eyebrow: 'FRAMEVAULT CLOUD · COMPONENT HUB',
+                  eyebrow: 'FRAMEVAULT · COMPONENT HUB',
                   badge: hub.label.toUpperCase(),
                   title: hub.h1,
                   subtitle: hub.description,
@@ -3502,7 +3502,7 @@ ${nodesHtml}
               const mp = MCP_PAGES.find(p => p.ogSlug === mcpOg[1]);
               if (mp) {
                 ogOpts = {
-                  eyebrow: 'FRAMEVAULT CLOUD · MCP DOCS',
+                  eyebrow: 'FRAMEVAULT · MCP DOCS',
                   badge: mp.badge,
                   title: mp.h1,
                   subtitle: mp.description,
@@ -3514,10 +3514,10 @@ ${nodesHtml}
             } else if (guideOg) {
               if (guideOg[1] === 'guides-index') {
                 ogOpts = {
-                  eyebrow: 'FRAMEVAULT CLOUD · AI GUIDES',
+                  eyebrow: 'FRAMEVAULT · AI GUIDES',
                   badge: 'PROMPT & WORKFLOW TUTORIALS',
                   title: 'Build Full Landing Pages in Cursor, Claude Code & Windsurf',
-                  subtitle: 'Practical tutorials for generating React & Tailwind UI with FrameVault Cloud MCP.',
+                  subtitle: 'Practical tutorials for generating React & Tailwind UI with FrameVault MCP.',
                   footerLeft: 'framevault.cloud/guides',
                   footerRight: 'Cursor | Claude Code | Windsurf',
                   theme: 'guides'
@@ -3526,7 +3526,7 @@ ${nodesHtml}
                 const gp = GUIDE_PAGES.find(g => g.ogSlug === guideOg[1]);
                 if (gp) {
                   ogOpts = {
-                    eyebrow: 'FRAMEVAULT CLOUD · WORKFLOW GUIDE',
+                    eyebrow: 'FRAMEVAULT · WORKFLOW GUIDE',
                     badge: `${gp.editor} | ${gp.readTime}`,
                     title: gp.h1,
                     subtitle: gp.description,

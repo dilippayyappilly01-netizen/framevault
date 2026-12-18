@@ -276,9 +276,9 @@ function pickAccent(themeKey) {
 }
 
 function renderOgImagePng({
-  eyebrow = 'FRAMEVAULT CLOUD',
+  eyebrow = 'FRAMEVAULT',
   badge = 'UI & MCP REGISTRY',
-  title = 'FrameVault Cloud',
+  title = 'FrameVault',
   subtitle = 'Modern UI Components & MCP Registry for React & Tailwind',
   footerLeft = 'framevault.cloud',
   footerRight = 'React TSX | Tailwind | shadcn CLI | MCP',

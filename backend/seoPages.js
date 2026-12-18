@@ -18,10 +18,10 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'react',
     label: 'React & Next.js',
-    title: 'React & Next.js Interactive UI & 3D Components | FrameVault Cloud',
+    title: 'React & Next.js Interactive UI & 3D Components | FrameVault',
     h1: 'Interactive UI, WebGL & 3D Components for React & Next.js',
-    description: 'Browse 240+ typed React TSX components from FrameVault Cloud. Install WebGL shaders, animated backgrounds, 3D orbs, carousels, and interactive buttons into Next.js and Vite via shadcn CLI or MCP.',
-    useCase: 'Every FrameVault Cloud component exports clean, self-contained TypeScript (.tsx) with zero heavy WebGL framework lock-in, ready for Next.js App Router, Vite, and Remix.',
+    description: 'Browse 240+ typed React TSX components from FrameVault. Install WebGL shaders, animated backgrounds, 3D orbs, carousels, and interactive buttons into Next.js and Vite via shadcn CLI or MCP.',
+    useCase: 'Every FrameVault component exports clean, self-contained TypeScript (.tsx) with zero heavy WebGL framework lock-in, ready for Next.js App Router, Vite, and Remix.',
     filterFn: () => true,
     initialRoute: { type: 'home' },
     theme: 'react'
@@ -29,9 +29,9 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'tailwind',
     label: 'Tailwind CSS',
-    title: 'Tailwind CSS Animated UI, Shader & 3D Components | FrameVault Cloud',
+    title: 'Tailwind CSS Animated UI, Shader & 3D Components | FrameVault',
     h1: 'Tailwind CSS Compatible Interactive UI & Shader Components',
-    description: 'Drop FrameVault Cloud interactive backgrounds, glowing orbs, 3D carousels, and animated buttons directly into Tailwind CSS containers with one shadcn CLI command or Cursor MCP.',
+    description: 'Drop FrameVault interactive backgrounds, glowing orbs, 3D carousels, and animated buttons directly into Tailwind CSS containers with one shadcn CLI command or Cursor MCP.',
     useCase: 'Designed to mount cleanly inside responsive Tailwind CSS wrappers (relative, overflow-hidden, rounded-2xl) with full dark/light contrast control and zero CSS collisions.',
     filterFn: () => true,
     initialRoute: { type: 'home' },
@@ -40,9 +40,9 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'webgl',
     label: 'WebGL 3D Shaders',
-    title: 'WebGL 3D & GLSL Shader Components for React & Tailwind | FrameVault Cloud',
+    title: 'WebGL 3D & GLSL Shader Components for React & Tailwind | FrameVault',
     h1: 'WebGL 3D & GLSL Shader UI Components for Modern Web Apps',
-    description: 'GPU-accelerated WebGL2 and GLSL fragment shader components for React, Next.js, and Tailwind CSS. Customize 50+ live uniforms in FrameVault Cloud Studio and export clean TSX.',
+    description: 'GPU-accelerated WebGL2 and GLSL fragment shader components for React, Next.js, and Tailwind CSS. Customize 50+ live uniforms in FrameVault Studio and export clean TSX.',
     useCase: 'Hardware-accelerated shaders with automatic devicePixelRatio capping and off-screen pause so landing pages stay smooth at 60fps without Three.js bundle bloat.',
     filterFn: c => c.engine === 'WEBGL 3D',
     initialRoute: { type: 'home' },
@@ -51,7 +51,7 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'canvas',
     label: 'Canvas 2D Physics',
-    title: 'HTML5 Canvas 2D Physics & Particle UI Components | FrameVault Cloud',
+    title: 'HTML5 Canvas 2D Physics & Particle UI Components | FrameVault',
     h1: 'HTML5 Canvas 2D Physics, Particles & Interactive UI Components',
     description: 'Lightweight Canvas 2D physics, particle fields, and fluid motion components for React and Tailwind CSS. Customize parameters live and install with npx shadcn or MCP.',
     useCase: 'Ultra-fast 2D canvas effects that work across every mobile and desktop browser with minimal GPU overhead and smooth pointer/touch interaction.',
@@ -62,7 +62,7 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'dom-3d',
     label: 'DOM 3D & CSS',
-    title: 'CSS & DOM 3D Interactive UI Components for React | FrameVault Cloud',
+    title: 'CSS & DOM 3D Interactive UI Components for React | FrameVault',
     h1: 'CSS & DOM 3D Interactive UI Components & Carousels',
     description: 'Pure DOM 3D perspective components, interactive cards, cubes, and carousels built for React, Next.js, and Tailwind CSS with semantic markup and crisp typography.',
     useCase: 'CSS 3D transforms with accessible DOM elements, crisp text rendering, and zero WebGL context usage.',
@@ -73,7 +73,7 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'hero-sections',
     label: 'Hero Sections',
-    title: 'Interactive Hero Section Backgrounds & 3D Orbs for React & Tailwind | FrameVault Cloud',
+    title: 'Interactive Hero Section Backgrounds & 3D Orbs for React & Tailwind | FrameVault',
     h1: 'Interactive Hero Section Backgrounds, 3D Orbs & Focal Visuals',
     description: 'Upgrade SaaS and AI product hero sections with customizable WebGL orbs, atmospheric shader backgrounds, and interactive 3D visuals built for React, Next.js, and Tailwind CSS.',
     useCase: 'Pair a subtle dark shader background at z-0 with an interactive 3D orb or focal asset to turn static SaaS hero sections into memorable interactive experiences.',
@@ -84,7 +84,7 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'interactive-buttons',
     label: 'Interactive Buttons',
-    title: 'Animated & Shader CTA Buttons for React & Tailwind | FrameVault Cloud',
+    title: 'Animated & Shader CTA Buttons for React & Tailwind | FrameVault',
     h1: 'Animated & Interactive CTA Buttons for React & Tailwind CSS',
     description: 'High-converting animated buttons, shader hover effects, and tactile micro-interaction CTAs for React, Next.js, and Tailwind CSS. Install in seconds via shadcn CLI or MCP.',
     useCase: 'Keyboard-accessible, high-contrast call-to-action buttons with GPU-accelerated hover glows and magnetic physics for hero sections and pricing tables.',
@@ -95,7 +95,7 @@ const FRAMEWORK_HUBS = [
   {
     slug: '3d-carousels',
     label: '3D Carousels',
-    title: '3D Carousels & Interactive Media Galleries for React | FrameVault Cloud',
+    title: '3D Carousels & Interactive Media Galleries for React | FrameVault',
     h1: 'Interactive 3D Carousels & Product Showcases for React & Tailwind',
     description: 'Customizable 3D perspective carousels, coverflow galleries, and drag-to-spin showcases for React, Next.js, and Tailwind CSS. Export TSX, HTML, or install via CLI.',
     useCase: 'Ideal for product showcases, portfolio galleries, and SaaS feature walkthroughs with smooth drag physics, momentum, and responsive touch support.',
@@ -106,9 +106,9 @@ const FRAMEWORK_HUBS = [
   {
     slug: 'animated-backgrounds',
     label: 'Animated Backgrounds',
-    title: 'Animated WebGL & Canvas Shader Backgrounds for React & Tailwind | FrameVault Cloud',
+    title: 'Animated WebGL & Canvas Shader Backgrounds for React & Tailwind | FrameVault',
     h1: 'Animated WebGL & Canvas Shader Backgrounds for React & Tailwind',
-    description: '170+ customizable animated backgrounds, fluid gradients, aurora meshes, and particle shaders for React, Next.js, and Tailwind CSS via FrameVault Cloud.',
+    description: '170+ customizable animated backgrounds, fluid gradients, aurora meshes, and particle shaders for React, Next.js, and Tailwind CSS via FrameVault.',
     useCase: 'Drop behind hero headers, login screens, and pricing sections with customizable speed, color palette, and automatic off-screen pause for fast Core Web Vitals.',
     filterFn: c => c.section === 'backgrounds',
     initialRoute: { type: 'category', section: 'backgrounds' },
@@ -235,7 +235,7 @@ function buildComponentContextCopy(comp, sectionLabel) {
     assets: `${title} is a customizable ${engine} visual asset designed to drop straight into modern React, Next.js, and Tailwind CSS layouts as an interactive centerpiece.`
   };
   const sentence1 = useCaseBySection[section] || `${title} is a customizable ${engine} ${sectionLabel.toLowerCase()} component built for React, Next.js, and Tailwind CSS.`;
-  const sentence2 = `Tune over ${comp.controlCount || 50} real-time motion, color, and shader controls in FrameVault Cloud Studio, then install self-contained TypeScript (.tsx) via the shadcn CLI or directly inside Cursor, Claude Code, and Windsurf using the FrameVault Cloud MCP server.`;
+  const sentence2 = `Tune over ${comp.controlCount || 50} real-time motion, color, and shader controls in FrameVault Studio, then install self-contained TypeScript (.tsx) via the shadcn CLI or directly inside Cursor, Claude Code, and Windsurf using the FrameVault MCP server.`;
   return `${sentence1} ${sentence2}`;
 }
 
@@ -263,7 +263,7 @@ function replaceHeadMeta(baseHtml, { title, description, canonicalUrl, ogType = 
   );
 
   const extraHead = [
-    `  <meta property="og:site_name" content="FrameVault Cloud">`,
+    `  <meta property="og:site_name" content="FrameVault">`,
     `  <meta property="og:type" content="${escapeHtml(ogType)}">`,
     `  <meta property="og:title" content="${escapeHtml(title)}">`,
     `  <meta property="og:description" content="${escapeHtml(description)}">`,
@@ -337,7 +337,7 @@ function buildCategoryDirectorySectionHtml({ activeSectionId, activeHubSlug, tar
     <section class="ok-seo-directory" id="fvSeoDirectory" aria-label="${escapeHtml(headingLabel)}">
       <div class="ok-seo-dir-head">
         <div>
-          <span class="ok-hero-eyebrow">FrameVault Cloud · Direct Component &amp; Framework Index</span>
+          <span class="ok-hero-eyebrow">FrameVault · Direct Component &amp; Framework Index</span>
           <h2 class="ok-seo-dir-title">${escapeHtml(headingLabel)}</h2>
         </div>
         <div class="ok-seo-cat-row">${catLinksHtml}</div>
@@ -353,8 +353,8 @@ function renderCategoryPageHtml({ baseHtml, section, catalog, origin = DEFAULT_C
   const secComps = (catalog.components || []).filter(c => c.section === section.id);
   const canonicalUrl = `${cleanOrigin}/category/${encodeURIComponent(section.id)}`;
   const ogImageUrl = `${cleanOrigin}/og/category/${encodeURIComponent(section.id)}.png`;
-  const title = `${sectionLabel} Components for React & Tailwind (${secComps.length} Interactive Blocks) | FrameVault Cloud`;
-  const description = `Explore ${secComps.length} customizable ${sectionLabel.toLowerCase()} components in FrameVault Cloud. Tune live WebGL shaders, Canvas physics & DOM 3D controls and install in React, Next.js, Tailwind CSS, or via MCP.`;
+  const title = `${sectionLabel} Components for React & Tailwind (${secComps.length} Interactive Blocks) | FrameVault`;
+  const description = `Explore ${secComps.length} customizable ${sectionLabel.toLowerCase()} components in FrameVault. Tune live WebGL shaders, Canvas physics & DOM 3D controls and install in React, Next.js, Tailwind CSS, or via MCP.`;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -362,13 +362,13 @@ function renderCategoryPageHtml({ baseHtml, section, catalog, origin = DEFAULT_C
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'FrameVault Cloud', item: `${cleanOrigin}/` },
+          { '@type': 'ListItem', position: 1, name: 'FrameVault', item: `${cleanOrigin}/` },
           { '@type': 'ListItem', position: 2, name: sectionLabel, item: canonicalUrl }
         ]
       },
       {
         '@type': 'CollectionPage',
-        name: `${sectionLabel} Components — FrameVault Cloud`,
+        name: `${sectionLabel} Components — FrameVault`,
         description,
         url: canonicalUrl,
         image: ogImageUrl,
@@ -421,7 +421,7 @@ function renderHubPageHtml({ baseHtml, hub, catalog, origin = DEFAULT_CANONICAL_
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'FrameVault Cloud', item: `${cleanOrigin}/` },
+          { '@type': 'ListItem', position: 1, name: 'FrameVault', item: `${cleanOrigin}/` },
           { '@type': 'ListItem', position: 2, name: hub.label, item: canonicalUrl }
         ]
       },
@@ -458,7 +458,7 @@ function renderHubPageHtml({ baseHtml, hub, catalog, origin = DEFAULT_CANONICAL_
   const hubSummaryHtml = `
     <section class="ok-comp-spotlight" id="fvHubSummary" aria-label="${escapeHtml(hub.label)} Overview">
       <nav class="ok-comp-breadcrumbs" aria-label="Breadcrumb">
-        <a href="/" data-route-sec="all">FrameVault Cloud</a>
+        <a href="/" data-route-sec="all">FrameVault</a>
         <span aria-hidden="true">/</span>
         <span>${escapeHtml(hub.label)} (${matchedComps.length} components)</span>
       </nav>
@@ -481,7 +481,7 @@ function renderHubPageHtml({ baseHtml, hub, catalog, origin = DEFAULT_CANONICAL_
   const directoryHtml = buildCategoryDirectorySectionHtml({
     activeHubSlug: hub.slug,
     targetCompsOverride: matchedComps.slice(0, 80),
-    headingOverride: `${hub.label} Components (${matchedComps.length}) — FrameVault Cloud`,
+    headingOverride: `${hub.label} Components (${matchedComps.length}) — FrameVault`,
     catalog
   });
 
@@ -517,8 +517,8 @@ function renderComponentPageHtml({ baseHtml, comp, canonicalSlug, catalog, origi
   const cliCmds = buildCliCommands(registryUrl);
 
   const displayTitle = comp.displayTitle || comp.rawTitle || comp.name;
-  const title = `${displayTitle} Component for React & Tailwind | FrameVault Cloud`;
-  const description = `Customize and install ${displayTitle}, an interactive ${comp.engine} ${sectionLabel.toLowerCase()} component for React, Next.js, and Tailwind CSS with ${controlCount}+ live parameters, shadcn CLI, and FrameVault Cloud MCP.`;
+  const title = `${displayTitle} Component for React & Tailwind | FrameVault`;
+  const description = `Customize and install ${displayTitle}, an interactive ${comp.engine} ${sectionLabel.toLowerCase()} component for React, Next.js, and Tailwind CSS with ${controlCount}+ live parameters, shadcn CLI, and FrameVault MCP.`;
   const contextCopy = buildComponentContextCopy(comp, sectionLabel);
 
   const jsonLd = {
@@ -527,7 +527,7 @@ function renderComponentPageHtml({ baseHtml, comp, canonicalSlug, catalog, origi
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'FrameVault Cloud', item: `${cleanOrigin}/` },
+          { '@type': 'ListItem', position: 1, name: 'FrameVault', item: `${cleanOrigin}/` },
           { '@type': 'ListItem', position: 2, name: sectionLabel, item: categoryUrl },
           { '@type': 'ListItem', position: 3, name: displayTitle, item: canonicalUrl }
         ]
@@ -540,7 +540,7 @@ function renderComponentPageHtml({ baseHtml, comp, canonicalSlug, catalog, origi
         image: ogImageUrl,
         programmingLanguage: ['TypeScript', 'React', 'HTML', 'CSS', 'GLSL'],
         runtimePlatform: `${comp.engine}, React 18+, Next.js, Tailwind CSS`,
-        author: { '@type': 'Organization', name: 'FrameVault Cloud', url: `${cleanOrigin}/` }
+        author: { '@type': 'Organization', name: 'FrameVault', url: `${cleanOrigin}/` }
       }
     ]
   };
@@ -576,7 +576,7 @@ function renderComponentPageHtml({ baseHtml, comp, canonicalSlug, catalog, origi
   const spotlightHtml = `
     <section class="ok-comp-spotlight" id="fvComponentSpotlight" aria-label="Selected Component Details">
       <nav class="ok-comp-breadcrumbs" aria-label="Breadcrumb">
-        <a href="/" data-route-sec="all">FrameVault Cloud</a>
+        <a href="/" data-route-sec="all">FrameVault</a>
         <span aria-hidden="true">/</span>
         <a href="/category/${encodeURIComponent(comp.section)}" data-route-sec="${escapeHtml(comp.section)}">${escapeHtml(sectionLabel)}</a>
         <span aria-hidden="true">/</span>
@@ -604,7 +604,7 @@ function renderComponentPageHtml({ baseHtml, comp, canonicalSlug, catalog, origi
         <div class="fv-seo-spec-card">
           <div class="fv-seo-spec-label">Install via shadcn CLI or MCP</div>
           <pre class="fv-seo-spec-code"><code>${escapeHtml(cliCmds.npm)}</code></pre>
-          <p class="fv-seo-spec-note">Also supports <code>pnpm dlx</code>, <code>bunx</code>, or direct installation via the <a href="/mcp">FrameVault Cloud MCP Server</a> in <a href="/mcp/cursor">Cursor</a> &amp; <a href="/mcp/claude-code">Claude Code</a>.</p>
+          <p class="fv-seo-spec-note">Also supports <code>pnpm dlx</code>, <code>bunx</code>, or direct installation via the <a href="/mcp">FrameVault MCP Server</a> in <a href="/mcp/cursor">Cursor</a> &amp; <a href="/mcp/claude-code">Claude Code</a>.</p>
         </div>
         <div class="fv-seo-spec-card">
           <div class="fv-seo-spec-label">Dependencies &amp; Stack</div>
